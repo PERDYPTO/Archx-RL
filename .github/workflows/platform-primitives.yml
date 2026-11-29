@@ -139,7 +139,7 @@ jobs:
         shell: bash
         run: |
           set -eu
-          test -f build/native-downloaded/bindings/python/archx_native.py
+          test -f build/native-downloaded/bindings/python/archx_native/__init__.py
           test -f build/native-downloaded/bindings/node/package.json
           if [ "$RUNNER_OS" = Windows ]; then
             export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx.dll")"
