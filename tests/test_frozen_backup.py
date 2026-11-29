@@ -79,6 +79,25 @@ class FrozenBackupTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             restore_frozen(self.backup, self.anchor, self.root / 'stale', SECRET, self.settings)
 
+    def test_negative_replaying_anchor_can_resurrect_lost_state(self):
+        # Deliberately violate the independent-anchor assumption to show why
+        # restoring the anchor itself is never a safe recovery procedure.
+        peer = '192.0.2.65'
+        nonce = self.replay.issue(peer)
+        freeze_and_backup(self.engine, self.backup, self.anchor)
+        old_anchor = self.anchor.read_bytes()
+        resume_frozen(self.engine, self.anchor)
+        self.assertTrue(self.replay.consume(nonce, peer))
+        self.assertEqual(self.engine.check(self.request, peer)['decision'], 'allow')
+        self.anchor.write_bytes(old_anchor)
+        self.anchor.chmod(0o600)
+        stale = self.root / 'stale-copy'
+        restore_frozen(self.backup, self.anchor, stale, SECRET, self.settings)
+        restored = self.open(stale)
+        resume_frozen(restored, self.anchor)
+        self.assertTrue(SQLiteReplay(restored).consume(nonce, peer))
+        self.assertEqual(restored.check(self.request, peer)['decision'], 'allow')
+
     def test_two_concurrent_resumes_allow_only_one_database(self):
         freeze_and_backup(self.engine, self.backup, self.anchor)
         copies = [self.root / 'copy1', self.root / 'copy2']
