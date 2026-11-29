@@ -191,7 +191,7 @@ class DistinctPeerExperiment(unittest.TestCase):
                 raw = socket.create_connection(('127.0.0.1', self.port), timeout=4,
                                                source_address=(f'127.0.0.{100+index}', 0))
                 tls = context.wrap_socket(raw, server_hostname='localhost')
-                tls.sendall(b'POST /slow HTTP/1.1\\r\\nHost: localhost\\r\\nContent-Length: 100\\r\\n\\r\\n{')
+                tls.sendall(b'POST /slow HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n{')
                 held.append(tls)
             deadline = time.monotonic() + 4
             while True:
