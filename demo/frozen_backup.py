@@ -122,6 +122,8 @@ def freeze_and_backup(engine, backup_path, anchor_path):
     """
     if not isinstance(engine, SQLiteEngine):
         raise ValueError('SQLiteEngine required')
+    if persistent_checks(engine.secret, engine.settings) != engine._persistent_checks:
+        raise ValueError('Only unversioned schema-3 stores can use frozen backup')
     database, backup, anchor = map(_parent, (engine.db_path, backup_path, anchor_path))
     if (len({database, backup, anchor}) != 3 or anchor.parent in (database.parent, backup.parent) or
             os.path.lexists(backup) or os.path.lexists(anchor)):

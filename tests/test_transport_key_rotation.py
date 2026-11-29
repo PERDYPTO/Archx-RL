@@ -92,6 +92,38 @@ class TransportRotationTests(unittest.TestCase):
                 ip_key = restarted.engine.ip_key(ipaddress.ip_address(peer))
                 self.assertEqual(con.execute('SELECT count FROM windows WHERE key=?', (ip_key,)).fetchone(), (26,))
 
+    def test_transport_grace_with_versioned_pseudonym_store(self):
+        from versioned_key_rotation import VersionedSQLiteEngine, rotate_empty_version
+        secret = b'versioned-synthetic-secret-at-least-32-bytes'
+        replacement = b'versioned-new-synthetic-secret-32-bytes'
+        settings = policy(override={'max_requests': 2, 'window_seconds': 60, 'history_seconds': 60})
+        now = [1700000000.0]
+        peer = '192.0.2.61'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / 'state.sqlite')
+            def service(version, key, ring):
+                engine = VersionedSQLiteEngine(path, settings, key, key_version=version, clock=lambda: now[0])
+                return RequestService(engine, sealed_key=TransportKeyRing(ring), replay=SQLiteReplay(engine))
+            old = service('pseudonym-1', secret, {'old': bytes(self.old)})
+            nonce = old.challenge(peer)['nonce']
+            payload = {'nonce': nonce, 'signals': {'machine_id': synthetic_signal('machine_id', 'combined')}}
+            box = seal_v3(payload, 'old', bytes(self.old.public_key))
+            self.assertEqual(old.check(box, peer)['decision'], 'allow')
+            grace = service('pseudonym-1', secret, {'old': bytes(self.old), 'new': bytes(self.new)})
+            self.assertEqual(grace.check(box, peer)['reason'], 'replay_rejected')
+            with self.assertRaisesRegex(ValueError, 'empty'):
+                rotate_empty_version(grace.engine, 'pseudonym-2', replacement)
+            self.assertEqual(grace.check(box, peer)['decision'], 'rate_limited')
+            now[0] += 301
+            grace.engine.cleanup_expired()
+            grace.replay.cleanup_expired()
+            rotate_empty_version(grace.engine, 'pseudonym-2', replacement)
+            current = service('pseudonym-2', replacement, {'new': bytes(self.new)})
+            self.assertEqual(current.check(box, peer)['decision'], 'invalid')
+            nonce = current.challenge(peer)['nonce']
+            next_box = seal_v3(dict(payload, nonce=nonce), 'new', bytes(self.new.public_key))
+            self.assertEqual(current.check(next_box, peer)['decision'], 'allow')
+
     def test_grace_restart_replay_and_rollback_preserve_sqlite_limits(self):
         secret = b'synthetic-rotation-secret-at-least-32-bytes'
         settings = policy(override={'max_requests': 3})

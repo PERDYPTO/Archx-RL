@@ -20,8 +20,8 @@ def rotate_empty_key(engine, new_secret):
     committed, not that filesystem, backup, secret-distribution or crash safety
     has been established. On ambiguous commit failure inspect the actual store.
     """
-    if not isinstance(engine, SQLiteEngine):
-        raise ValueError('SQLiteEngine required')
+    if type(engine) is not SQLiteEngine:
+        raise ValueError('An unversioned SQLiteEngine is required')
     if not isinstance(new_secret, bytes) or len(new_secret) < 32:
         raise ValueError('New secret must contain at least 32 bytes')
     if hmac.compare_digest(engine.secret, new_secret):
