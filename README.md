@@ -4,7 +4,7 @@ Working guidance and component indexes are in [Docs/](Docs/README.md).
 
 Project-owned code is licensed under [0BSD](LICENSE): use, modification and commercial redistribution are permitted without an attribution condition. The software is provided without warranty; [third-party dependencies](THIRD_PARTY_NOTICES.md) retain their own terms. See [contributing](CONTRIBUTING.md) and the [release and support policy](Docs/Guides/Release.md).
 
-Milestone 1 is a **Linux-only prototype** of a shared C core for device-signal inspection, app-scoped pseudonymous identification, and an in-process token bucket. The C ABI is in [`include/archx.h`](include/archx.h); [Python and Node bindings](bindings/README.md) call the same library. A separate browser client encrypts caller-supplied signals; it does not collect native hardware IDs. No mobile collector, cross-machine rate-limit store, or other native OS implementation is included yet.
+Milestone 1 is a **Linux-first prototype** of a shared C core for device-signal inspection, app-scoped pseudonymous identification, and an in-process token bucket. The C ABI is in [`include/archx.h`](include/archx.h); [Python and Node bindings](bindings/README.md) call the same library. Explicitly opted-in, narrowly tested Windows/macOS collectors are described below; they are not a production release. A separate browser client encrypts caller-supplied signals; it does not collect native hardware IDs. No mobile collector or cross-machine rate-limit store is included.
 
 ## Component and deployment guides
 
@@ -34,7 +34,7 @@ Build outputs are in `build/`. The probe and examples default to a **public demo
 
 ## CMake build and installation
 
-`build.sh` wraps the maintained CMake build and places its outputs in `build/` (or `ARCHX_BUILD_DIR` when set). `CC` can select a compiler. The unreleased CMake install provides a shared library, static library, probe, header and relocatable package exports. Full device collection is Linux-only. Windows/macOS require explicit `-DARCHX_LIMITED_NATIVE=ON` (or `build.sh --limited-native`) for an [experimental limited build](Docs/Research/Limited-Native-Core.md) that collects no device identifiers and has no fallback; identification fails. This is not native device support. Linux rejects that flag rather than silently collecting identifiers.
+`build.sh` wraps the maintained CMake build and places its outputs in `build/` (or `ARCHX_BUILD_DIR` when set). `CC` can select a compiler. The unreleased CMake install provides a shared library, static library, probe, header and relocatable package exports. Windows/macOS require explicit `-DARCHX_LIMITED_NATIVE=ON` (or `build.sh --limited-native`); by default that [limited build](Docs/Research/Limited-Native-Core.md) reads no device identifiers and has no fallback. Separate opt-in CMake flags enable narrowly scoped [Windows](Docs/Research/Windows-Native-Collector.md) or [macOS](Docs/Research/MacOS-Native-Collector.md) collection and a [private fallback](Docs/Research/Private-Native-Fallback.md). Those flags can introduce a persistent correlator or collect sensitive host values; read their privacy and platform limitations before use. They are not a production release. Linux rejects the limited flag rather than silently collecting identifiers.
 
 ```sh
 cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/build/archx-install"

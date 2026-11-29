@@ -43,9 +43,14 @@ static int no_extended_acl(int fd) {
 int ax_private_fallback_id(char *out, size_t out_len) {
   if (!out || out_len < 65) return -1;
   const char *base = getenv("XDG_DATA_HOME");
+  const char *child = "archx";
+  if (!base || base[0] != '/') {
+    base = getenv("HOME");
+    child = ".archx";
+  }
   if (!base || base[0] != '/') return -1;
   char path[1024];
-  int n = snprintf(path, sizeof path, "%s/archx", base);
+  int n = snprintf(path, sizeof path, "%s/%s", base, child);
   if (n < 0 || (size_t)n >= sizeof path) return -1;
   if (mkdir(path, 0700) != 0 && errno != EEXIST) return -1;
   int dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);

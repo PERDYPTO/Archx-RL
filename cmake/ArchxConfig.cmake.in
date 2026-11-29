@@ -3,8 +3,8 @@ include(CMakeFindDependencyMacro)
 find_dependency(Threads)
 # ABI, not a release version; the project has not declared one yet.
 set(Archx_ABI_VERSION "@ARCHX_ABI_VERSION@")
-# Limited Windows/macOS builds intentionally expose no native identifiers or
-# persistent fallback. This is build metadata, not an availability guarantee.
+# True means a collector was compiled, not that identifiers are available,
+# trustworthy, or permitted in a particular deployment. Fallback is separate.
 set(Archx_NATIVE_SIGNALS_AVAILABLE @ARCHX_NATIVE_SIGNALS_AVAILABLE@)
 include("${CMAKE_CURRENT_LIST_DIR}/ArchxTargets.cmake")
 check_required_components(Archx)

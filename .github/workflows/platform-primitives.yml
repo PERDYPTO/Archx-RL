@@ -53,6 +53,8 @@ jobs:
           exit "$status"
       - name: Run synthetic parser and native primitive tests
         shell: bash
+        env:
+          ARCHX_TEST_PRIVILEGED_OWNERSHIP: ${{ github.event_name == 'push' && runner.os == 'macOS' && '1' || '' }}
         run: |
           set +e
           ctest --test-dir build/platform -C Release --verbose > "$RUNNER_TEMP/platform-test.log" 2>&1

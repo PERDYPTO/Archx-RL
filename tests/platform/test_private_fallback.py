@@ -43,6 +43,13 @@ with tempfile.TemporaryDirectory(prefix='archx-private-fallback-') as directory:
                 subprocess.run(['chmod', '+a', 'everyone allow read', str(path)], check=True)
                 assert run().returncode != 0
                 subprocess.run(['chmod', '-N', str(path)], check=True)
+            if os.environ.get('ARCHX_TEST_PRIVILEGED_OWNERSHIP') == '1':
+                for path in (file, storage, storage / 'lock'):
+                    try:
+                        subprocess.run(['sudo', '-n', 'chown', '65534', str(path)], check=True, capture_output=True)
+                        assert run().returncode != 0
+                    finally:
+                        subprocess.run(['sudo', '-n', 'chown', str(os.getuid()), str(path)], check=True, capture_output=True)
         storage.chmod(0o750)
         assert run().returncode != 0
         storage.chmod(0o700)
@@ -59,6 +66,13 @@ with tempfile.TemporaryDirectory(prefix='archx-private-fallback-') as directory:
     # A fresh new ID is created only after explicit file deletion.
     fresh = run()
     assert fresh.returncode == 0 and len(fresh.stdout.strip()) == 64
+    if platform != 'windows':
+        home = root / 'synthetic-home'
+        home.mkdir(mode=0o700)
+        home_env = dict(env, HOME=str(home))
+        home_env.pop('XDG_DATA_HOME', None)
+        fallback = subprocess.run([exe], env=home_env, capture_output=True, timeout=30)
+        assert fallback.returncode == 0 and (home / '.archx' / 'device_id').is_file()
     # Redirecting the final application directory must not redirect storage.
     other = root / 'other'
     other.mkdir()

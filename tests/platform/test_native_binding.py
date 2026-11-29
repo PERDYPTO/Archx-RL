@@ -7,6 +7,9 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bindings/python'))
 from archx_native import Core
 
+if os.environ['ARCHX_NATIVE_OS'] == 'macos':
+    assert os.geteuid() != 0, 'macOS native test requires a non-root process'
+
 config = {'app_id':'synthetic-native-bindings', 'pepper':'synthetic-pepper',
           'rate_limit': {'capacity':1, 'refill_per_sec':0},
           'match': {'mode':'threshold', 'min_matches':1, 'signals':{'ip':'required'}}}
