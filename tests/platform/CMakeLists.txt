@@ -154,6 +154,12 @@ if(APPLE)
   target_compile_options(archx_macos_cf_uuid PRIVATE -Wall -Wextra -Wpedantic -Werror)
   target_link_libraries(archx_macos_cf_uuid PRIVATE ${COREFOUNDATION_FRAMEWORK})
   add_test(NAME macos_synthetic_corefoundation_uuid COMMAND archx_macos_cf_uuid)
+  find_library(IOKIT_FRAMEWORK IOKit REQUIRED)
+  add_executable(archx_macos_signal_mapper test_native_macos_map.c ../../src/signals_native_macos.c ../../src/macos_cf_uuid.c ../../src/uuid_value.c)
+  target_include_directories(archx_macos_signal_mapper PRIVATE ../../src)
+  target_compile_options(archx_macos_signal_mapper PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  target_link_libraries(archx_macos_signal_mapper PRIVATE ${COREFOUNDATION_FRAMEWORK} ${IOKIT_FRAMEWORK})
+  add_test(NAME macos_synthetic_signal_mapping COMMAND archx_macos_signal_mapper)
 endif()
 
 # Crypto/parser fixtures are independently buildable; this is not a full core.

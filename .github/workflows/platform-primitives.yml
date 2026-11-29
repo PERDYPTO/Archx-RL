@@ -90,24 +90,42 @@ jobs:
             python3 tests/test_crypto_differential.py
           fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: github.event_name == 'push' && runner.os == 'Windows'
+        if: github.event_name == 'push'
         with:
           node-version: '22'
-      - name: Build and load opt-in Windows collector and bindings
-        if: github.event_name == 'push' && runner.os == 'Windows'
+      - name: Build and load opt-in native collector and bindings
+        if: github.event_name == 'push'
         shell: bash
         run: |
           set -eu
-          cmake -S . -B build/native-collector -A x64 -DARCHX_LIMITED_NATIVE=ON -DARCHX_RESEARCH_NATIVE_COLLECTORS=ON -DARCHX_RESEARCH_PRIVATE_FALLBACK=ON
+          cmake -S . -B build/native-collector ${{ matrix.cmake_arch }} -DARCHX_LIMITED_NATIVE=ON -DARCHX_RESEARCH_NATIVE_COLLECTORS=ON -DARCHX_RESEARCH_PRIVATE_FALLBACK=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native-collector --config Release --parallel 2
           cmake --install build/native-collector --config Release --prefix "$PWD/build/native-install"
           mv build/native-install build/native-relocated
-          export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-relocated/bin/archx.dll")"
-          export ARCHX_NATIVE_OS=windows
-          python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-relocated/bin/archx-probe.exe")" windows
-          python tests/platform/test_native_binding.py
+          if [ "$RUNNER_OS" = Windows ]; then
+            export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-relocated/bin/archx.dll")"
+            export ARCHX_NATIVE_OS=windows
+            python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-relocated/bin/archx-probe.exe")" windows
+            python tests/platform/test_native_binding.py
+          else
+            export ARCHX_NATIVE_LIB="$PWD/build/native-relocated/lib/libarchx.dylib"
+            export ARCHX_NATIVE_OS=macos
+            python3 tests/platform/test_native_product.py "$PWD/build/native-relocated/bin/archx-probe" macos
+            python3 tests/platform/test_native_binding.py
+          fi
           npm ci --prefix bindings/node
           node tests/platform/test_native_binding.cjs
+      - name: Upload opt-in native build and binding sources
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: archx-native-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            build/native-relocated/
+            bindings/python/
+            bindings/node/
+            !bindings/node/node_modules/
+          if-no-files-found: error
       - name: Test private fallback as a temporary standard user
         if: github.event_name == 'push' && runner.os == 'Windows' && runner.environment == 'github-hosted'
         shell: pwsh
