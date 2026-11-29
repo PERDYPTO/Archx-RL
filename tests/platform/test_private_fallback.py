@@ -68,6 +68,13 @@ with tempfile.TemporaryDirectory(prefix='archx-private-fallback-') as directory:
         storage.chmod(0o750)
         assert run().returncode != 0
         storage.chmod(0o700)
+        lock = storage / 'lock'
+        lock.unlink()
+        os.symlink('/dev/null', lock)
+        assert run().returncode != 0
+        lock.unlink()
+        # A fresh private lock can be created after the explicit removal.
+        assert run().returncode == 0
         file.unlink()
         os.symlink('/dev/null', file)
         assert run().returncode != 0
