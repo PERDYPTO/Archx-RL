@@ -60,7 +60,7 @@ class SQLiteEngine(Engine):
         if not db_path or str(db_path) == ':memory:':
             raise ValueError('Persistent mode requires a file path')
         super().__init__(settings=copy.deepcopy(settings), secret=secret, **kwargs)
-        self._persistent_checks = persistent_checks(self.secret, self.settings)
+        self._persistent_checks = self._current_persistent_checks()
         self.db_path = str(Path(db_path).absolute())
         flags = os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW
         try:
@@ -118,6 +118,9 @@ class SQLiteEngine(Engine):
         finally:
             con.close()
 
+    def _current_persistent_checks(self):
+        return persistent_checks(self.secret, self.settings)
+
     def _begin_writer(self, con):
         started = None
         if self.metrics is not None:
@@ -132,7 +135,7 @@ class SQLiteEngine(Engine):
         # This detects metadata changes, not arbitrary file replacement or a
         # worker running an older version without this check.
         try:
-            if (persistent_checks(self.secret, self.settings) != self._persistent_checks or
+            if (self._current_persistent_checks() != self._persistent_checks or
                     not metadata_matches(con, self._persistent_checks)):
                 raise sqlite3.DatabaseError('Persistent metadata changed')
             if con.execute('SELECT 1 FROM meta WHERE name=?', (BACKUP_FREEZE_MARKER,)).fetchone():
