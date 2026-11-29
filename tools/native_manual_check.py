@@ -16,6 +16,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class CheckFailure(Exception):
+    """Fixed, non-sensitive failure stage only; never expose underlying errors."""
+
+
 def target_info():
     os_name = platform.system()
     machine = platform.machine().lower()
@@ -53,23 +57,32 @@ def artifact_paths(root, os_name):
     return root, probe, library, fixture
 
 
-def check_stage(command, env, *, timeout=120):
-    result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            timeout=timeout, check=False)
-    if result.returncode != 0:
-        raise RuntimeError('Stage failed')
-    return result.stdout
+def check_stage(stage, command, env, *, timeout=120):
+    try:
+        result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=timeout, check=False)
+        if result.returncode != 0:
+            raise RuntimeError('Stage failed')
+        return result.stdout
+    except Exception:
+        raise CheckFailure(stage) from None
 
 
 def run(root, os_name):
-    root, probe, library, fixture = artifact_paths(root, os_name)
+    try:
+        root, probe, library, fixture = artifact_paths(root, os_name)
+    except Exception:
+        raise CheckFailure('artifact-layout') from None
     if os_name == 'macos':
         # GitHub artifact archives do not preserve Unix executable bits.
-        for executable in (probe, fixture):
-            executable.chmod(executable.stat().st_mode | 0o100)
+        try:
+            for executable in (probe, fixture):
+                executable.chmod(executable.stat().st_mode | 0o100)
+        except OSError:
+            raise CheckFailure('executable-permission') from None
     node = shutil.which('node')
     if not node:
-        raise ValueError('Node is required')
+        raise CheckFailure('node-runtime')
     env = dict(os.environ, ARCHX_BINDINGS_ROOT=str(root), ARCHX_NATIVE_LIB=str(library),
                ARCHX_NATIVE_OS=os_name)
     # This manual check never requests sudo or changes file ownership.
@@ -77,15 +90,15 @@ def run(root, os_name):
     with tempfile.TemporaryDirectory(prefix='archx-manual-standard-') as tmp:
         env.update(LOCALAPPDATA=tmp, XDG_DATA_HOME=tmp)
         if os_name == 'windows':
-            result = check_stage([str(fixture), '--require-standard-user'], env)
+            result = check_stage('standard-user', [str(fixture), '--require-standard-user'], env)
             if len(result.strip()) != 64:
-                raise ValueError('Standard-user fallback failed')
+                raise CheckFailure('standard-user')
         test_dir = ROOT / 'tests' / 'platform'
-        check_stage([sys.executable, str(test_dir / 'test_private_fallback.py'), str(fixture),
-                     'windows' if os_name == 'windows' else 'posix'], env)
-        check_stage([sys.executable, str(test_dir / 'test_native_product.py'), str(probe), os_name], env)
-        check_stage([sys.executable, str(test_dir / 'test_native_binding.py')], env)
-        check_stage([node, str(test_dir / 'test_native_binding.cjs')], env)
+        check_stage('fallback', [sys.executable, str(test_dir / 'test_private_fallback.py'), str(fixture),
+                                 'windows' if os_name == 'windows' else 'posix'], env)
+        check_stage('cli', [sys.executable, str(test_dir / 'test_native_product.py'), str(probe), os_name], env)
+        check_stage('python-binding', [sys.executable, str(test_dir / 'test_native_binding.py')], env)
+        check_stage('node-binding', [node, str(test_dir / 'test_native_binding.cjs')], env)
 
 
 def main():
@@ -98,8 +111,18 @@ def main():
         print('Device-collection acknowledgment required.', file=sys.stderr)
         return 2
     try:
-        os_name, target, version = target_info()
+        try:
+            os_name, target, version = target_info()
+        except Exception:
+            raise CheckFailure('target') from None
         run(args.artifact, os_name)
+    except CheckFailure as exc:
+        # CheckFailure is created only with fixed stage names in this module.
+        allowed = {'target', 'artifact-layout', 'executable-permission', 'node-runtime',
+                   'standard-user', 'fallback', 'cli', 'python-binding', 'node-binding'}
+        stage = exc.args[0] if exc.args and exc.args[0] in allowed else 'unknown'
+        print('Native manual check failed at stage: ' + stage, file=sys.stderr)
+        return 1
     except Exception:
         # Never print captured subprocess output, exception text, paths or IDs.
         print('Native manual check failed; details withheld.', file=sys.stderr)

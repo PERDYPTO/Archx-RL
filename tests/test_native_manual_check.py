@@ -78,6 +78,15 @@ class ManualCheckTests(unittest.TestCase):
             self.assertEqual(manual.main(), 1)
         self.assertNotIn('private-marker', out.getvalue() + err.getvalue())
         self.assertNotIn('synthetic-device-value', out.getvalue() + err.getvalue())
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, 'argv', ['native_manual_check.py', '--artifact', '/synthetic/path',
+                                       '--acknowledge-device-collection']), \
+                patch.object(manual, 'target_info', return_value=('macos', 'macos-15-arm64', '15.7')), \
+                patch.object(manual, 'run', side_effect=manual.CheckFailure('private-marker')), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(manual.main(), 1)
+        self.assertIn('stage: unknown', err.getvalue())
+        self.assertNotIn('private-marker', err.getvalue())
 
 
 if __name__ == '__main__': unittest.main(verbosity=2)
