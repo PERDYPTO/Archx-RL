@@ -89,6 +89,10 @@ jobs:
             export ARCHX_CRYPTO_TEST_LIB="$PWD/build/platform/libarchx_crypto_fixture.dylib"
             python3 tests/test_crypto_differential.py
           fi
+      - name: Test private fallback as a temporary standard user
+        if: github.event_name == 'push' && runner.os == 'Windows' && runner.environment == 'github-hosted'
+        shell: pwsh
+        run: ./tests/platform/windows_standard_fallback.ps1
       # Pushes only: never execute host survey code from untrusted pull requests.
       - name: Build native availability survey
         if: github.event_name == 'push'

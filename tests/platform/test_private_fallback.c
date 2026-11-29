@@ -2,7 +2,24 @@
 #include "fallback_private.h"
 #include <stdio.h>
 #include <string.h>
-int main(void) {
+#ifdef _WIN32
+#include <windows.h>
+#endif
+int main(int argc, char **argv) {
+#ifdef _WIN32
+  if (argc == 2 && strcmp(argv[1], "--require-standard-user") == 0) {
+    SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
+    PSID administrators = NULL;
+    BOOL member = FALSE;
+    if (!AllocateAndInitializeSid(&authority, 2, SECURITY_BUILTIN_DOMAIN_RID,
+                                  DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &administrators)) return 6;
+    BOOL ok = CheckTokenMembership(NULL, administrators, &member);
+    FreeSid(administrators);
+    if (!ok || member) return 6;
+  }
+#else
+  (void)argc; (void)argv;
+#endif
   char value[65];
   memset(value, 'X', sizeof value);
   if (ax_private_fallback_id(NULL, sizeof value) != -1 ||

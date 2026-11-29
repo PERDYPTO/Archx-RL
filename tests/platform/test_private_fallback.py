@@ -38,6 +38,11 @@ with tempfile.TemporaryDirectory(prefix='archx-private-fallback-') as directory:
         file.chmod(0o644)
         assert run().returncode != 0
         file.chmod(0o600)
+        if sys.platform == 'darwin':
+            for path in (file, storage, storage / 'lock'):
+                subprocess.run(['chmod', '+a', 'everyone allow read', str(path)], check=True)
+                assert run().returncode != 0
+                subprocess.run(['chmod', '-N', str(path)], check=True)
         storage.chmod(0o750)
         assert run().returncode != 0
         storage.chmod(0o700)
@@ -54,4 +59,19 @@ with tempfile.TemporaryDirectory(prefix='archx-private-fallback-') as directory:
     # A fresh new ID is created only after explicit file deletion.
     fresh = run()
     assert fresh.returncode == 0 and len(fresh.stdout.strip()) == 64
+    # Redirecting the final application directory must not redirect storage.
+    other = root / 'other'
+    other.mkdir()
+    (other / 'target').mkdir()
+    alias_dir = other / 'archx'
+    if platform == 'windows':
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(alias_dir), str(other / 'target')],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    else:
+        alias_dir.symlink_to(other / 'target', target_is_directory=True)
+    alternate = dict(env, XDG_DATA_HOME=str(other), LOCALAPPDATA=str(other))
+    assert subprocess.run([exe], env=alternate, capture_output=True, timeout=30).returncode != 0
+    assert list((other / 'target').iterdir()) == []
+    if platform == 'windows': os.rmdir(alias_dir)
+    else: alias_dir.unlink()
 print('private fallback: concurrent creation, malformed input, permissions and links passed')

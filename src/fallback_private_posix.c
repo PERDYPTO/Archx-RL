@@ -11,6 +11,34 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/acl.h>
+#include <sys/mount.h>
+#endif
+
+static int no_extended_acl(int fd) {
+#ifdef __APPLE__
+  /* Only the researched local APFS case is eligible; fail closed if ACL
+   * information cannot be obtained or a directory/file carries any ACL. */
+  struct statfs fs;
+  if (fstatfs(fd, &fs) != 0 || strcmp(fs.f_fstypename, "apfs") != 0) return 0;
+  errno = 0;
+  acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
+  if (acl) { acl_free(acl); return 0; }
+  if (errno != ENOENT) return 0;
+  filesec_t security = filesec_init();
+  if (!security) return 0;
+  struct stat checked;
+  int present = 1;
+  int ok = fstatx_np(fd, &checked, security) == 0 &&
+           filesec_query_property(security, FILESEC_ACL, &present) == 0 && !present;
+  filesec_free(security);
+  return ok;
+#else
+  (void)fd;
+  return 1;
+#endif
+}
 
 int ax_private_fallback_id(char *out, size_t out_len) {
   if (!out || out_len < 65) return -1;
@@ -26,11 +54,11 @@ int ax_private_fallback_id(char *out, size_t out_len) {
   int fd = -1, lockfd = -1, result = -1, locked = 0;
   char hex[65];
   if (fstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
-      (st.st_mode & 077) != 0) goto done;
+      (st.st_mode & 077) != 0 || !no_extended_acl(dir)) goto done;
   lockfd = openat(dir, "lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (lockfd < 0 || fstat(lockfd, &st) != 0 || !S_ISREG(st.st_mode) ||
       st.st_uid != getuid() || (st.st_mode & 077) != 0 || st.st_nlink != 1 ||
-      flock(lockfd, LOCK_EX) != 0) goto done;
+      !no_extended_acl(lockfd) || flock(lockfd, LOCK_EX) != 0) goto done;
   locked = 1;
   fd = openat(dir, "device_id", O_RDWR | O_CLOEXEC | O_NOFOLLOW);
   if (fd < 0 && errno == ENOENT) {
@@ -40,7 +68,7 @@ int ax_private_fallback_id(char *out, size_t out_len) {
     memset(raw, 0, sizeof raw);
     fd = openat(dir, "device_id", O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != getuid() ||
-        (st.st_mode & 077) != 0 || st.st_nlink != 1) goto done;
+        (st.st_mode & 077) != 0 || st.st_nlink != 1 || !no_extended_acl(fd)) goto done;
     size_t offset = 0;
     while (offset < 64) {
       ssize_t written = write(fd, hex + offset, 64 - offset);
@@ -51,7 +79,7 @@ int ax_private_fallback_id(char *out, size_t out_len) {
     if (fsync(fd) != 0 || fsync(dir) != 0) goto done;
   } else {
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != getuid() ||
-        (st.st_mode & 077) != 0 || st.st_nlink != 1 || st.st_size != 64) goto done;
+        (st.st_mode & 077) != 0 || st.st_nlink != 1 || st.st_size != 64 || !no_extended_acl(fd)) goto done;
     size_t offset = 0;
     while (offset < 64) {
       ssize_t count = read(fd, hex + offset, 64 - offset);
