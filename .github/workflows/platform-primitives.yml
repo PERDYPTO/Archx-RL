@@ -225,6 +225,16 @@ jobs:
           fi
           npm ci --prefix build/native-downloaded/bindings/node
           node tests/platform/test_native_binding.cjs
-          if [ "$RUNNER_OS" = macOS ]; then
-            python3 tools/native_manual_check.py --artifact "$PWD/build/native-downloaded" --acknowledge-device-collection
+      - name: Exercise sanitized manual check on hosted macOS
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          if status="$(python3 tools/native_manual_check.py --artifact "$PWD/build/native-downloaded" --acknowledge-device-collection 2>&1)"; then
+            printf '%s\n' "$status"
+          else
+            case "$status" in
+              'Native manual check failed at stage: target'|'Native manual check failed at stage: artifact-layout'|'Native manual check failed at stage: executable-permission'|'Native manual check failed at stage: node-runtime'|'Native manual check failed at stage: standard-user'|'Native manual check failed at stage: fallback'|'Native manual check failed at stage: cli'|'Native manual check failed at stage: python-binding'|'Native manual check failed at stage: node-binding') echo "::error::$status" ;;
+              *) echo '::error::Native manual check failed; details withheld.' ;;
+            esac
+            exit 1
           fi
