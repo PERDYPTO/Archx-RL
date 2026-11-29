@@ -205,26 +205,37 @@ jobs:
         shell: bash
         run: |
           set -eu
-          test -f build/native-downloaded/bindings/python/archx_native/__init__.py
-          test -f build/native-downloaded/bindings/node/package.json
+          stage_log="$RUNNER_TEMP/archx-downloaded-check.log"
+          trap 'rm -f "$stage_log"' EXIT
+          run_checked() {
+            label="$1"; shift
+            if "$@" > "$stage_log" 2>&1; then
+              echo "Downloaded artifact $label: passed"
+            else
+              echo "::error::Downloaded artifact check failed at $label"
+              return 1
+            fi
+          }
+          run_checked python-layout test -f build/native-downloaded/bindings/python/archx_native/__init__.py
+          run_checked node-layout test -f build/native-downloaded/bindings/node/package.json
           if [ "$RUNNER_OS" = Windows ]; then
             export ARCHX_BINDINGS_ROOT="$(cygpath -w "$PWD/build/native-downloaded")"
             export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx.dll")"
             export ARCHX_NATIVE_OS=windows
-            python tests/platform/test_private_fallback.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback.exe")" windows
-            python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe.exe")" windows
-            python tests/platform/test_native_binding.py
+            run_checked fallback python tests/platform/test_private_fallback.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback.exe")" windows
+            run_checked cli python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe.exe")" windows
+            run_checked python-binding python tests/platform/test_native_binding.py
           else
-            chmod +x build/native-downloaded/build/native-relocated/bin/archx-probe build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback
+            run_checked permissions chmod +x build/native-downloaded/build/native-relocated/bin/archx-probe build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback
             export ARCHX_BINDINGS_ROOT="$PWD/build/native-downloaded"
             export ARCHX_NATIVE_LIB="$PWD/build/native-downloaded/build/native-relocated/lib/libarchx.dylib"
             export ARCHX_NATIVE_OS=macos
-            python3 tests/platform/test_private_fallback.py "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback" posix
-            python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
-            python3 tests/platform/test_native_binding.py
+            run_checked fallback python3 tests/platform/test_private_fallback.py "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback" posix
+            run_checked cli python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
+            run_checked python-binding python3 tests/platform/test_native_binding.py
           fi
-          npm ci --prefix build/native-downloaded/bindings/node
-          node tests/platform/test_native_binding.cjs
+          run_checked node-install npm ci --prefix build/native-downloaded/bindings/node
+          run_checked node-binding node tests/platform/test_native_binding.cjs
       - name: Exercise sanitized manual check on hosted macOS
         if: github.event_name == 'push' && runner.os == 'macOS'
         shell: bash
