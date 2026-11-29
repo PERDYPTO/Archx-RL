@@ -1,6 +1,10 @@
-/* Opt-in native build adapter with no device signals and no persistent ID.
- * This is not a Windows/macOS collector or fallback implementation. */
+/* Opt-in native build adapter without device signals. By default it has no
+ * persistent ID; an additional research-only flag enables a private fallback.
+ * This is not a Windows/macOS device collector or a production profile. */
 #include "platform_signals.h"
+#ifdef AX_RESEARCH_PRIVATE_FALLBACK
+#include "fallback_private.h"
+#endif
 #include <string.h>
 
 #if defined(AX_LIMITED_NATIVE_WINDOWS) && !defined(AX_LIMITED_NATIVE_MACOS)
@@ -43,6 +47,10 @@ int ax_platform_collect_signals(ax_signal_set *out) {
   return ax_platform_collect_selected(out, 7u);
 }
 int ax_platform_fallback_id(char *out, size_t out_len) {
+#ifdef AX_RESEARCH_PRIVATE_FALLBACK
+  return ax_private_fallback_id(out, out_len);
+#else
   (void)out; (void)out_len;
   return -1;
+#endif
 }

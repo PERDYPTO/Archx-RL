@@ -39,6 +39,33 @@ add_test(NAME synthetic_smbios_fixtures COMMAND archx_smbios_fixtures)
 add_test(NAME entropy_clock_mutex_store_conformance COMMAND archx_platform_conformance)
 set_tests_properties(entropy_clock_mutex_store_conformance PROPERTIES TIMEOUT 30)
 
+# Test private fallback separately from device collection and real identifiers.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+if(WIN32)
+  set(private_source ../../src/fallback_private_windows.c)
+  set(private_os windows)
+else()
+  set(private_source ../../src/fallback_private_posix.c)
+  set(private_os posix)
+endif()
+add_executable(archx_private_fallback test_private_fallback.c ${private_source} ../../src/sha256.c ${platform_sources})
+target_include_directories(archx_private_fallback PRIVATE ../../src)
+if(MSVC)
+  target_compile_options(archx_private_fallback PRIVATE /W4 /WX)
+  target_link_libraries(archx_private_fallback PRIVATE bcrypt ws2_32 advapi32)
+else()
+  target_compile_options(archx_private_fallback PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  target_compile_definitions(archx_private_fallback PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE)
+  target_link_libraries(archx_private_fallback PRIVATE Threads::Threads)
+  if(APPLE)
+    target_compile_definitions(archx_private_fallback PRIVATE _DARWIN_C_SOURCE)
+    target_link_libraries(archx_private_fallback PRIVATE ${SECURITY_FRAMEWORK})
+  endif()
+endif()
+add_test(NAME private_fallback_synthetic COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_private_fallback.py $<TARGET_FILE:archx_private_fallback> ${private_os})
+set_tests_properties(private_fallback_synthetic PROPERTIES TIMEOUT 60)
+
 # One common collector/fallback contract test per actual adapter. Native
 # limited builds deliberately report unsupported and have no persistence.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
