@@ -26,6 +26,14 @@ int ax_private_fallback_test_stage(void) { return diagnostic_stage; }
 #define AX_DETAIL(n) ((void)0)
 #endif
 
+#ifdef AX_PRIVATE_TEST_OPEN_LOCK
+/* Linked only into the fault-injection fixture. */
+extern int ax_private_test_open_lock(int dir, int flags, mode_t mode);
+#define AX_OPEN_LOCK(dir, flags, mode) ax_private_test_open_lock((dir), (flags), (mode))
+#else
+#define AX_OPEN_LOCK(dir, flags, mode) openat((dir), "lock", (flags), (mode))
+#endif
+
 static int no_extended_acl(int fd) {
 #ifdef __APPLE__
   /* Only the researched local APFS case is eligible; fail closed if ACL
@@ -79,7 +87,13 @@ int ax_private_fallback_id(char *out, size_t out_len) {
   AX_STAGE(100);
   if (!no_extended_acl(dir)) goto done;
   AX_STAGE(610);
-  lockfd = openat(dir, "lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+  /* APFS has returned ENOENT during concurrent O_CREAT opens in hosted
+   * tests. Retry only ENOENT/EINTR, bounded; retain the same no-follow open
+   * and all descriptor-based checks. A removed parent still fails closed. */
+  for (int attempt = 0; attempt < 8; ++attempt) {
+    lockfd = AX_OPEN_LOCK(dir, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (lockfd >= 0 || (errno != ENOENT && errno != EINTR)) break;
+  }
   if (lockfd < 0) {
     if (errno == EINTR) AX_STAGE(611);
     else if (errno == EACCES) AX_STAGE(612);
