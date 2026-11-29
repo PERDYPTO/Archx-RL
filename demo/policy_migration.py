@@ -74,15 +74,19 @@ def switch_policy(engine, target, *, allow_weakening=False):
         if 'ip_challenge_after' in old and ('ip_challenge_after' not in new or
                                            new['ip_challenge_after'] > old['ip_challenge_after']):
             raise ValueError('Existing IP challenge cannot be removed or weakened')
-    expected = persistent_checks(engine.secret, new)
+    expected = dict(engine._persistent_checks)
+    expected['policy_check'] = persistent_checks(engine.secret, new)['policy_check']
+    from frozen_backup import _validate
     con = engine.connect()
     try:
         engine._begin_writer(con)
+        _validate(con, engine._persistent_checks)
         changed = con.execute("UPDATE meta SET value=? WHERE name='policy_check'",
                               (expected['policy_check'],)).rowcount
         if changed != 1:
             raise ValueError('Policy metadata missing')
         _advance_epoch(con, engine._policy_epoch)
+        _validate(con, expected)
         con.commit()
     except BaseException:
         con.rollback()

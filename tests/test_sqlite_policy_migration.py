@@ -134,6 +134,41 @@ except ReplayUnavailable:
                 child.kill()
                 child.communicate()
 
+    def test_unknown_schema_and_orphaned_state_abort_policy_change(self):
+        alterations = ("CREATE TABLE unexpected(value)",
+                       "INSERT INTO meta VALUES ('unknown_extension', '1')",
+                       "INSERT INTO signals VALUES (42, 'machine_id', 'synthetic')")
+        for number, sql in enumerate(alterations):
+            with self.subTest(alteration=sql):
+                path = str(Path(self.tmp.name) / ('altered-' + str(number)))
+                engine = SQLiteEngine(path, self.old_policy, SECRET, clock=lambda: NOW)
+                with sqlite3.connect(path) as con:
+                    con.execute(sql)
+                    before = tuple(con.execute('SELECT name,value FROM meta ORDER BY name'))
+                with self.assertRaises(ValueError):
+                    tighten_policy(engine, policy(override={'max_requests': 1}))
+                with sqlite3.connect(path) as con:
+                    self.assertEqual(before, tuple(con.execute('SELECT name,value FROM meta ORDER BY name')))
+
+    def test_post_update_validation_failure_rolls_back_metadata(self):
+        import frozen_backup
+        real_validate = frozen_backup._validate
+        count = [0]
+        def validate(*args, **kwargs):
+            count[0] += 1
+            if count[0] == 2:
+                raise ValueError('synthetic post-update validation failure')
+            return real_validate(*args, **kwargs)
+        with mock.patch('frozen_backup._validate', side_effect=validate):
+            with self.assertRaises(ValueError):
+                tighten_policy(self.engine, policy(override={'max_requests': 1}))
+        self.assertEqual(count[0], 2)
+        self.assertEqual(self.engine.check(self.request('valid'), '192.0.2.1')['decision'], 'allow')
+        with self.assertRaises(ValueError): self.open(policy(override={'max_requests': 1}))
+        with sqlite3.connect(self.path) as con:
+            self.assertIsNone(con.execute('SELECT value FROM meta WHERE name=?',
+                                          (POLICY_EPOCH_MARKER,)).fetchone())
+
     def test_generation_failure_and_corruption_fail_closed(self):
         target = policy(override={'max_requests': 2})
         for bad in ('broken', 'z' * 64, None):
