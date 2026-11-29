@@ -80,6 +80,7 @@ python3 tests/test_frozen_backup.py
 python3 tests/test_quarantine_backup.py
 python3 tests/test_legacy_schema_bridge.py
 python3 tests/test_versioned_key_rotation.py
+python3 tests/test_versioned_backup.py
 python3 tests/test_sqlite_restore_risk.py
 python3 tests/test_sqlite_multiprocess_probe.py
 python3 tests/test_sqlite_soak_profile.py

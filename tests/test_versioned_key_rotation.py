@@ -81,17 +81,10 @@ class VersionedRotationTests(unittest.TestCase):
         engine.key_version = 'changed'
         self.assertEqual(engine.check(self.request, PEER)['decision'], 'storage_error')
 
-    def test_legacy_rotation_and_frozen_backup_refuse_versioned_engine(self):
+    def test_legacy_rotation_refuses_versioned_engine(self):
         from empty_key_rotation import rotate_empty_key
-        from frozen_backup import freeze_and_backup
         engine = self.open('old-1', OLD)
         with self.assertRaises(ValueError): rotate_empty_key(engine, NEW)
-        anchor_dir = Path(self.tmp.name) / 'anchor-dir'
-        anchor_dir.mkdir(mode=0o700)
-        with self.assertRaises(ValueError):
-            freeze_and_backup(engine, Path(self.tmp.name) / 'backup', anchor_dir / 'anchor')
-        with engine.connect() as con:
-            self.assertIsNone(con.execute("SELECT 1 FROM meta WHERE name='archx_backup_freeze_v1'").fetchone())
         self.assertEqual(engine.check(self.request, PEER)['decision'], 'allow')
 
     def test_waiting_rotation_sees_concurrent_committed_charge(self):

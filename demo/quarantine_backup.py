@@ -15,10 +15,10 @@ import sqlite3
 import tempfile
 import time
 
-from frozen_backup import _hash_file, _open_private, _parent, _refuse_sidecars, _sync_dir, _validate
+from frozen_backup import (_engine_checks, _hash_file, _open_private, _parent,
+                           _refuse_sidecars, _restore_checks, _sync_dir, _validate)
 from policy_migration import _validated
 from replay import REPLAY_MARKER
-from sqlite_engine import SQLiteEngine, persistent_checks
 from sqlite_snapshot import snapshot
 
 _DOMAIN = b'archx-quarantine-backup-v1\0'
@@ -53,15 +53,11 @@ def create_backup(engine, backup_path, manifest_path):
     The manifest authenticates bytes, not freshness. Failure after publication
     can leave an incomplete pair; never restore without both valid files.
     """
-    if not isinstance(engine, SQLiteEngine):
-        raise ValueError('SQLiteEngine required')
+    checks = _engine_checks(engine)
     database, backup, manifest = map(_parent, (engine.db_path, backup_path, manifest_path))
     if len({database, backup, manifest}) != 3 or os.path.lexists(backup) or os.path.lexists(manifest):
         raise ValueError('Backup and manifest must be distinct new paths')
     _refuse_sidecars(backup)
-    checks = persistent_checks(engine.secret, engine.settings)
-    if checks != engine._persistent_checks:
-        raise ValueError('Persistent metadata changed')
     snapshot(engine, backup)
     _refuse_sidecars(backup)
     source = sqlite3.connect(backup.as_uri() + '?mode=ro&immutable=1', uri=True, isolation_level=None)
@@ -70,7 +66,7 @@ def create_backup(engine, backup_path, manifest_path):
         _validate(source, checks)
     finally:
         source.close()
-    if persistent_checks(engine.secret, engine.settings) != checks:
+    if _engine_checks(engine) != checks:
         raise ValueError('Persistent metadata changed')
     digest = _hash_file(backup)
     record = json.dumps({'version': 1, 'sha256': digest, 'tag': _tag(engine.secret, digest)},
@@ -109,7 +105,7 @@ def _wait_full_quarantine(seconds):
         raise ValueError('Quarantine clock unavailable; restart the entire wait') from None
 
 
-def restore_after_quarantine(backup_path, manifest_path, destination, secret, settings):
+def restore_after_quarantine(backup_path, manifest_path, destination, secret, settings, *, key_version=None):
     """Restore to a new DB only after all possible prior state has aged out.
 
     The host MUST stop and drain all old/new writers before invoking this API
@@ -125,7 +121,7 @@ def restore_after_quarantine(backup_path, manifest_path, destination, secret, se
     if not isinstance(secret, bytes) or len(secret) < 32:
         raise ValueError('Persistent secret must be at least 32 bytes')
     settings = _validated(settings)
-    checks = persistent_checks(secret, settings)
+    checks = _restore_checks(secret, settings, key_version)
     backup, manifest, destination = map(_parent, (backup_path, manifest_path, destination))
     if len({backup, manifest, destination}) != 3 or os.path.lexists(destination):
         raise ValueError('Restore destination must be a distinct new path')

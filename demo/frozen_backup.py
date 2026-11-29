@@ -113,6 +113,26 @@ def _anchor(path):
         os.close(fd)
 
 
+def _engine_checks(engine):
+    # Import lazily: the versioned rotation module also uses _validate here.
+    from versioned_key_rotation import VersionedSQLiteEngine
+    if type(engine) not in (SQLiteEngine, VersionedSQLiteEngine):
+        raise ValueError('Only schema-3 SQLite engines are supported by this experiment')
+    checks = engine._current_persistent_checks()
+    if checks != engine._persistent_checks:
+        raise ValueError('Persistent metadata changed')
+    return checks
+
+
+def _restore_checks(secret, settings, key_version):
+    if not isinstance(secret, bytes) or len(secret) < 32:
+        raise ValueError('Persistent secret must be at least 32 bytes')
+    if key_version is None:
+        return persistent_checks(secret, settings)
+    from versioned_key_rotation import _checks
+    return _checks(secret, settings, key_version)
+
+
 def freeze_and_backup(engine, backup_path, anchor_path):
     """Freeze an offline store and publish a backup plus independent anchor.
 
@@ -120,10 +140,7 @@ def freeze_and_backup(engine, backup_path, anchor_path):
     publication can leave a backup or anchor; inspect them before recovery.
     Do not start any old writers, operate on clones, or roll back the anchor.
     """
-    if not isinstance(engine, SQLiteEngine):
-        raise ValueError('SQLiteEngine required')
-    if persistent_checks(engine.secret, engine.settings) != engine._persistent_checks:
-        raise ValueError('Only unversioned schema-3 stores can use frozen backup')
+    _engine_checks(engine)
     database, backup, anchor = map(_parent, (engine.db_path, backup_path, anchor_path))
     if (len({database, backup, anchor}) != 3 or anchor.parent in (database.parent, backup.parent) or
             os.path.lexists(backup) or os.path.lexists(anchor)):
@@ -190,11 +207,13 @@ def freeze_and_backup(engine, backup_path, anchor_path):
                 except FileNotFoundError: pass
 
 
-def restore_frozen(backup_path, anchor_path, destination, secret, settings):
-    """Copy an anchored frozen snapshot to a new path; never overwrite a DB."""
-    if not isinstance(secret, bytes) or len(secret) < 32:
-        raise ValueError('Persistent secret must be at least 32 bytes')
-    checks = persistent_checks(secret, settings)
+def restore_frozen(backup_path, anchor_path, destination, secret, settings, *, key_version=None):
+    """Copy an anchored frozen snapshot to a new path; never overwrite a DB.
+
+    Versioned stores require the exact key version. This is not a stale-backup
+    recovery protocol; the separate, non-rollbackable anchor is mandatory.
+    """
+    checks = _restore_checks(secret, settings, key_version)
     backup, destination = map(_parent, (backup_path, destination))
     if backup == destination or os.path.lexists(destination):
         raise ValueError('Restore destination must be a new path')
@@ -244,10 +263,7 @@ def resume_frozen(engine, anchor_path):
     Anchor removal is durable before the database is unfrozen. An interruption
     may leave a frozen store with no anchor; it never authorizes a stale backup.
     """
-    if not isinstance(engine, SQLiteEngine):
-        raise ValueError('SQLiteEngine required')
-    if persistent_checks(engine.secret, engine.settings) != engine._persistent_checks:
-        raise ValueError('Persistent metadata changed')
+    _engine_checks(engine)
     database = _parent(engine.db_path)
     fd = _open_private(database, os.O_RDWR)
     os.close(fd)
