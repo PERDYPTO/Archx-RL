@@ -1,6 +1,7 @@
-/* Internal collection boundary for the current ABI-v1 Linux semantics.
+/* Internal collection boundary for ABI-v1 platform semantics.
  * Native collectors and secure fallback storage remain OS-specific.
- * No Windows/macOS product collector is supplied by this interface alone.
+ * Opt-in limited Windows/macOS builds return unsupported signal statuses and
+ * no fallback; this interface alone provides no native product collector.
  */
 #ifndef AX_PLATFORM_SIGNALS_H
 #define AX_PLATFORM_SIGNALS_H
@@ -11,7 +12,9 @@
  * reserved for isolated tests; no additional OS support is implied. */
 typedef enum {
   AX_PLATFORM_SCOPE_LINUX = 1,
-  AX_PLATFORM_SCOPE_SYNTHETIC = 2
+  AX_PLATFORM_SCOPE_SYNTHETIC = 2,
+  AX_PLATFORM_SCOPE_WINDOWS = 3,
+  AX_PLATFORM_SCOPE_MACOS = 4
 } ax_platform_scope;
 ax_platform_scope ax_platform_profile_scope(void);
 

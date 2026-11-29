@@ -344,6 +344,8 @@ static const char *platform_scope_name(void) {
   switch (ax_platform_profile_scope()) {
     case AX_PLATFORM_SCOPE_LINUX: return "linux";
     case AX_PLATFORM_SCOPE_SYNTHETIC: return "synthetic";
+    case AX_PLATFORM_SCOPE_WINDOWS: return "windows";
+    case AX_PLATFORM_SCOPE_MACOS: return "macos";
     default: return NULL;
   }
 }

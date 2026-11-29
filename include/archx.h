@@ -85,9 +85,11 @@ ax_result ax_collect_capabilities(const ax_core *core, char **out_json, size_t *
  * app-scoped, and return:
  * {"device_hash":"<64 hex>","signals_used":3,"confidence":100,
  *  "tier":"full|partial|fallback","app_id":"my-app"}
- * If no OS signal is readable (containers, odd sysfs perms), a generated
- * random ID is persisted under $XDG_DATA_HOME/archx/device_id (fallback
- * tier, confidence 10). The ABI v1 field `confidence` is a historical name
+ * On Linux, if no OS signal is readable (containers, odd sysfs perms), a
+ * generated random ID is persisted under $XDG_DATA_HOME/archx/device_id
+ * (fallback tier, confidence 10). Opt-in limited Windows/macOS builds do not
+ * collect native signals or implement a fallback, so identification fails
+ * rather than fabricating an identity. The ABI v1 field `confidence` is a historical name
  * for an availability heuristic, NOT a probability, accuracy estimate, proof
  * of identity or fraud-resistance score. For full/partial tiers it is the sum
  * of readable signal weights capped at 100; fallback uses the fixed value 10

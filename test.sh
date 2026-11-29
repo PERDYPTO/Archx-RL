@@ -38,6 +38,7 @@ $CC $FLAGS -Itests/platform tests/test_core_alloc_faults.c tests/platform/fake_p
 ./build/test_linux_signal_validation
 ./build/test_core_alloc_faults
 ./build/test_core
+sh tests/test_limited_adapter.sh
 sh tests/build_binding_fixtures.sh
 python3 tests/test_python_binding.py
 if command -v node >/dev/null 2>&1 && [ -d bindings/node/node_modules/koffi ]; then

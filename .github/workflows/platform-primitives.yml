@@ -65,6 +65,9 @@ jobs:
       - name: Install and relocate synthetic-only ABI consumers
         shell: bash
         run: sh tests/platform/test_install.sh
+      - name: Build and test opt-in limited native ABI package
+        shell: bash
+        run: sh tests/test_limited_install.sh
       - name: Differential synthetic SHA/HMAC against native Python
         shell: bash
         run: |
