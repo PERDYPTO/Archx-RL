@@ -1,26 +1,29 @@
 #!/bin/sh
-# Build libarchx (shared + static) and the archx-probe CLI.
-# Usage: ./build.sh [--release]   (default: -O2, same thing for now)
+# CMake wrapper preserving the traditional build/ outputs.
+# Usage: ./build.sh [--release] [--limited-native]
+# ARCHX_BUILD_DIR can select a different output directory; CC selects compiler.
 set -eu
-
-CC="${CC:-cc}"
-CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -O2 -fPIC -Iinclude -Isrc"
-CORE_SRC="src/archx.c src/sha256.c src/json.c src/signals_linux.c src/fallback_posix.c src/signals.c src/store.c src/platform_posix.c src/platform_linux.c"
-OUT="build"
-mkdir -p "$OUT"
-
-echo "== libarchx.so =="
-$CC $CFLAGS -shared -o "$OUT/libarchx.so" $CORE_SRC -lm -lpthread
-
-echo "== libarchx.a =="
-for source in $CORE_SRC; do
-  name=$(basename "$source" .c)
-  $CC $CFLAGS -c "$source" -o "$OUT/$name.o"
+limited=OFF
+for arg in "$@"; do
+  case "$arg" in
+    --release) ;;
+    --limited-native) limited=ON ;;
+    *) echo 'Usage: ./build.sh [--release] [--limited-native]' >&2; exit 2 ;;
+  esac
 done
-ar rcs "$OUT/libarchx.a" "$OUT/archx.o" "$OUT/sha256.o" "$OUT/json.o" "$OUT/signals_linux.o" "$OUT/fallback_posix.o" "$OUT/signals.o" "$OUT/store.o" "$OUT/platform_posix.o" "$OUT/platform_linux.o"
-
-echo "== archx-probe =="
-$CC $CFLAGS -o "$OUT/archx-probe" tools/archx-probe.c -L"$OUT" -larchx -lm -lpthread \
-  -Wl,-rpath,'$ORIGIN'
-
-echo "built: $OUT/libarchx.so  $OUT/libarchx.a  $OUT/archx-probe"
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+out=${ARCHX_BUILD_DIR:-"$root/build"}
+mkdir -p "$out"
+out=$(CDPATH= cd -- "$out" && pwd)
+# Use one maintained source list in CMake, not a second compiler command here.
+# Explicit compiler lets CMake notice a changed CC in an existing build tree.
+set -- -S "$root" -B "$out/cmake-wrapper" -DCMAKE_BUILD_TYPE=Release \
+  "-DARCHX_LIMITED_NATIVE=$limited" \
+  "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=$out" "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$out" \
+  "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$out" \
+  "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=$out" "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=$out" \
+  "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=$out"
+if [ -n "${CC:-}" ]; then set -- "$@" "-DCMAKE_C_COMPILER=$CC"; fi
+cmake "$@"
+cmake --build "$out/cmake-wrapper" --config Release --parallel 2
+printf 'Build outputs: %s\n' "$out"

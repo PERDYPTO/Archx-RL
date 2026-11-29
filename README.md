@@ -16,7 +16,7 @@ Milestone 1 is a **Linux-only prototype** of a shared C core for device-signal i
 
 ## Build and try
 
-Requires Linux, a C11 compiler, `make`-independent POSIX build tools and pthreads. No external C dependencies.
+Requires Linux, CMake 3.20 or newer, a C11 compiler, a CMake-supported build tool and pthreads. No external C library dependencies.
 
 ```sh
 ./build.sh
@@ -32,9 +32,9 @@ node examples/node/demo.js
 
 Build outputs are in `build/`. The probe and examples default to a **public demo pepper**; do not use that default for real identities. Prefer a randomly generated secret kept outside source code. `--pepper` exposes its value in the process command line, so the environment is preferable for this demo. CLI `check` starts a new store each time: repeat calls in the **same process** to observe depletion (as the examples do).
 
-## Optional CMake build (Linux only)
+## CMake build and installation
 
-The unreleased CMake build installs a shared library, static library, probe, header and relocatable package exports. It deliberately rejects non-Linux full-core builds while the native ports remain unfinished. `build.sh` remains available and does not require CMake.
+`build.sh` wraps the maintained CMake build and places its outputs in `build/` (or `ARCHX_BUILD_DIR` when set). `CC` can select a compiler. The unreleased CMake install provides a shared library, static library, probe, header and relocatable package exports. Full device collection is Linux-only. Windows/macOS require explicit `-DARCHX_LIMITED_NATIVE=ON` (or `build.sh --limited-native`) for an [experimental limited build](Docs/Research/Limited-Native-Core.md) that collects no device identifiers and has no fallback; identification fails. This is not native device support. Linux rejects that flag rather than silently collecting identifiers.
 
 ```sh
 cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/build/archx-install"

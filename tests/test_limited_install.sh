@@ -20,4 +20,7 @@ cmake -S tests/limited_consumer -B "$tmp/consumer" $arch -DCMAKE_PREFIX_PATH="$t
 cmake --build "$tmp/consumer" --config Release --parallel 2
 ctest --test-dir "$tmp/consumer" -C Release --output-on-failure
 "$tmp/relocated/bin/archx-probe" check synthetic --capacity 1 --refill-per-sec 0 | python -c 'import json,sys; assert json.load(sys.stdin)["decision"] == "allow"'
+# Exercise the same maintained CMake build through the portable wrapper.
+ARCHX_BUILD_DIR="$tmp/wrapper" sh ./build.sh --release --limited-native
+"$tmp/wrapper/archx-probe" check synthetic --capacity 1 --refill-per-sec 0 | python -c 'import json,sys; assert json.load(sys.stdin)["decision"] == "allow"'
 echo 'Experimental native limited package and relocated consumers passed'
