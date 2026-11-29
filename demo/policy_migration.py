@@ -27,26 +27,38 @@ def _validated(value):
 
 
 def tighten_policy(engine, target):
-    """Atomically replace the stored policy check without deleting any state.
+    """Tighten quotas without weakening them or deleting persistent state."""
+    return switch_policy(engine, target)
 
-    Only explicit decreases in IP/device limits and addition/tightening of an
-    IP soft challenge are permitted. Duration, matching and all other semantic
-    settings must remain exactly the same. Returns no new running engine; start
-    a new one with the target policy after the maintenance transaction.
+
+def switch_policy(engine, target, *, allow_weakening=False):
+    """Explicitly switch quota thresholds without resetting stored state.
+
+    Quota loosening, including rollback after a tightening, is refused unless
+    `allow_weakening=True`. It then intentionally allows requests under the
+    looser threshold; this is an operator-authorized policy change, not recovery
+    of a prior security posture. The operator must stop and drain ALL old and
+    new writers, including old binaries without transaction-time checks. Window
+    durations, retention, matching and other semantic fields cannot be changed.
+    A return means the update committed, not that every host has switched or
+    that an error after a commit attempt implies rollback.
     """
+    if type(allow_weakening) is not bool:
+        raise ValueError('Explicit boolean authorization required')
     if not isinstance(engine, SQLiteEngine):
         raise ValueError('SQLiteEngine required')
     old, new = _validated(engine.settings), _validated(target)
     if any(old.get(k) != new.get(k) for k in (set(old) | set(new)) - _MUTABLE):
         raise ValueError('Only quota tightening is supported')
-    if new['max_requests'] > old['max_requests']:
-        raise ValueError('Default quota cannot increase')
-    for name in ('ip_max_requests', 'device_max_requests'):
-        if new.get(name, new['max_requests']) > old.get(name, old['max_requests']):
-            raise ValueError('Effective quota cannot increase')
-    if 'ip_challenge_after' in old and ('ip_challenge_after' not in new or
-                                       new['ip_challenge_after'] > old['ip_challenge_after']):
-        raise ValueError('Existing IP challenge cannot be removed or weakened')
+    if not allow_weakening:
+        if new['max_requests'] > old['max_requests']:
+            raise ValueError('Default quota cannot increase')
+        for name in ('ip_max_requests', 'device_max_requests'):
+            if new.get(name, new['max_requests']) > old.get(name, old['max_requests']):
+                raise ValueError('Effective quota cannot increase')
+        if 'ip_challenge_after' in old and ('ip_challenge_after' not in new or
+                                           new['ip_challenge_after'] > old['ip_challenge_after']):
+            raise ValueError('Existing IP challenge cannot be removed or weakened')
     expected = persistent_checks(engine.secret, new)
     con = engine.connect()
     try:

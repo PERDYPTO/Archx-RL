@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
 from engine import policy
-from policy_migration import tighten_policy
+from policy_migration import switch_policy, tighten_policy
 from replay import ReplayUnavailable, SQLiteReplay
 from signal_validation import synthetic_signal
 from sqlite_engine import SQLiteEngine, persistent_checks
@@ -59,6 +59,37 @@ class PolicyMigrationTests(unittest.TestCase):
         self.assertEqual(self.open(new_policy).check(self.request('four'), '192.0.2.1')['decision'], 'rate_limited')
         # A reverse migration would weaken quotas and is explicitly rejected.
         with self.assertRaises(ValueError): tighten_policy(current, self.old_policy)
+
+    def test_explicit_policy_rollback_preserves_new_charges_and_consumption(self):
+        peer = '192.0.2.1'
+        nonce = SQLiteReplay(self.engine).issue(peer)
+        self.assertEqual(self.engine.check(self.request('one'), peer)['decision'], 'allow')
+        stricter = policy(override={'max_requests': 2})
+        tighten_policy(self.engine, stricter)
+        current = self.open(stricter)
+        self.assertTrue(SQLiteReplay(current).consume(nonce, peer))
+        self.assertEqual(current.check(self.request('two'), peer)['decision'], 'allow')
+        before = self.snapshot()
+        with self.assertRaises(ValueError):
+            switch_policy(current, self.old_policy)
+        for value in (1, 'yes', None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                switch_policy(current, self.old_policy, allow_weakening=value)
+        with self.assertRaises(ValueError):
+            switch_policy(current, policy(override={'max_requests': 5, 'window_seconds': 120}),
+                          allow_weakening=True)
+        switch_policy(current, self.old_policy, allow_weakening=True)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(current.check(self.request('stale'), peer)['decision'], 'storage_error')
+        # The old engine has the same metadata after an A→B→A rollback, so
+        # it is valid again. Metadata checks are not a generation/fencing token.
+        self.assertEqual(self.engine.check(self.request('aba'), '192.0.2.99')['decision'], 'allow')
+        restored = self.open(self.old_policy)
+        self.assertFalse(SQLiteReplay(restored).consume(nonce, peer))
+        self.assertEqual(restored.check(self.request('three'), peer)['decision'], 'allow')
+        self.assertEqual(restored.check(self.request('four'), peer)['decision'], 'allow')
+        self.assertEqual(restored.check(self.request('five'), peer)['decision'], 'allow')
+        self.assertEqual(restored.check(self.request('six'), peer)['decision'], 'rate_limited')
 
     def test_stale_replay_cannot_issue_consume_cleanup_or_initialize(self):
         stale = SQLiteReplay(self.engine)
