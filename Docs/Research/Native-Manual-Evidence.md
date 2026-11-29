@@ -1,0 +1,21 @@
+# Optional physical-host native research check
+
+This is a privacy-sensitive, **opt-in research check**, not a production release or independent security review. It is intended to gather evidence for #4/#5 on Windows 11 x64 and macOS 15 ARM64/Intel, which hosted Server/macOS virtual machines cannot establish. Do not run it on a machine or account whose owner has not authorized native device-signal collection. It does not prove stability, uniqueness, hardware authenticity, Store/sandbox compliance, crash safety or behavior on other versions. Follow organizational policy before running any downloaded code.
+
+## Prepare
+
+1. Select a successful **Experimental platform primitives** Actions run from a reviewed commit. Download the `archx-native-windows-2022-X64`, `archx-native-macos-15-ARM64`, or `archx-native-macos-15-intel-X64` artifact matching the machine architecture. GitHub Actions artifacts are research build outputs, not signed releases; obtain them from the repository's Actions UI, inspect the run/commit and review code and dependencies before executing. Windows Server 2022 binaries are being *tested* on Windows 11 here, not presumed to support it. Extract the artifact to a directory you control. The extracted directory contains `build/native-relocated` and `bindings`.
+2. Obtain a source snapshot of **the same commit** and inspect `tools/native_manual_check.py`, `tests/platform/test_native_*`, the C collectors and fallback. The script uses the corresponding test scripts in that source tree and the library and Python/Node binding sources from the downloaded artifact. Do not use a random artifact or a source snapshot from a different run.
+3. Use a normal non-administrator Windows account, or a non-root macOS account on APFS. The Windows fixture checks both administrator membership and UAC token elevation type; a filtered administrator token is not treated as a standard-user result. Do not run as administrator or use `sudo`. The current check explicitly refuses Windows Server, Windows 10, other architectures and macOS versions other than 15. Have Python 3.9+ and Node.js 20+ available. In the extracted artifact directory run `npm ci --prefix bindings/node` to install the lockfile's Node dependency; this can execute dependency installation code and access the registry. Review the lockfile/dependency and your network/security policy first. Do not share npm's raw output, which may contain local paths or configuration.
+
+## Run and report
+
+From the matching source directory run (replace the bracketed path yourself; it is not a secret input):
+
+```text
+python tools/native_manual_check.py --artifact <extracted-artifact-directory> --acknowledge-device-collection
+```
+
+On macOS use `python3` if appropriate. The check restores owner-executable bits on the extracted Unix probe and fixture because the Actions archive does not retain them. It runs the downloaded ordinary-user fallback fixture in a temporary directory, concurrent creation, malformed-file, link and permission/ACL checks, the relocated CLI, and the downloaded Python and Node bindings. Those native CLI/binding operations transiently read host firmware/UUID values and calculate hashes in process memory; the harness captures subprocess stdout/stderr instead of forwarding them. The script emits only a fixed pass/fail message, the target class and OS version/build, and the test categories. It intentionally suppresses diagnostic exceptions and paths. A failure is not proof of a product defect or permission to turn off protection; keep raw logs and identifiers private while investigating.
+
+A normal exit removes the temporary synthetic fallback stores. An interrupted process or OS failure can leave temporary files; inspect and remove any `archx-manual-standard-*`, `archx-private-fallback-*`, `archx-native-product-*` or `archx-native-binding-*` directories owned by that account if necessary. Never paste raw command output from individual CLI/binding/fixture processes, hardware identifiers, hashes, local paths, usernames, tokens or credentials into GitHub or chat. If the fixed summary is safe after review, report that summary, the Actions run URL, commit and whether the machine is physical or virtual. User-attested text is not tamper-proof test evidence; independently reviewed sanitized evidence is still needed for release claims.

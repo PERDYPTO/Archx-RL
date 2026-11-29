@@ -15,7 +15,15 @@ int main(int argc, char **argv) {
                                   DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &administrators)) return 6;
     BOOL ok = CheckTokenMembership(NULL, administrators, &member);
     FreeSid(administrators);
-    if (!ok || member) return 6;
+    /* A UAC-filtered administrator may have the Administrators SID disabled.
+     * Reject limited/full admin tokens as well as an enabled admin SID. */
+    HANDLE token = NULL;
+    TOKEN_ELEVATION_TYPE elevation;
+    DWORD size = 0;
+    if (!ok || member || !OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return 6;
+    ok = GetTokenInformation(token, TokenElevationType, &elevation, sizeof elevation, &size);
+    CloseHandle(token);
+    if (!ok || size != (DWORD)sizeof elevation || elevation != TokenElevationTypeDefault) return 6;
   }
 #else
   (void)argc; (void)argv;

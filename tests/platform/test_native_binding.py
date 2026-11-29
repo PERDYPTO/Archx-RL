@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bindings/python'))
+root = Path(os.environ.get('ARCHX_BINDINGS_ROOT', str(Path(__file__).resolve().parents[2])))
+sys.path.insert(0, str(root / 'bindings/python'))
 from archx_native import Core
 
 if os.environ['ARCHX_NATIVE_OS'] == 'macos':
