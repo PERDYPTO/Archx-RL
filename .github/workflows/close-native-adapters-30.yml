@@ -1,0 +1,20 @@
+# One-time closure for the tested common-core portability boundary.
+name: Close completed native adapter issue
+on:
+  push:
+    branches: [arena/328e63a8-archx-rl]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  close:
+    if: github.repository == 'archnemix/Archx-RL' && github.event.before == 'c43bbc2a3e759de0bfd2b26e118cbab205162dc3'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record evidence and close issue 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/archnemix/Archx-RL/issues/30/comments --method POST -f 'body=The common C boundary routes collection, persistence, mutex/clock, entropy, address normalization and thread-local facilities through platform-specific adapters. The separately opted-in native private fallback now serializes creation, refuses corrupt data and links, verifies the per-user owner and mode/ACL, and fails closed on synthetic entropy failure. Native MSVC Windows Server 2022 x64 and Apple Clang macOS 15 ARM64 and Intel builds, actual opt-in ABI, separate thread-local isolation, multi-process persistence, ACL and link failures, and a disposable non-administrator Windows user passed https://github.com/archnemix/Archx-RL/actions/runs/46246145425 at c43bbc2. See Docs/Research/Private-Native-Fallback.md and Docs/Research/Platform-Contract.md. The adapter requires trusted parents and same-user processes, macOS APFS, and explicit opt-in; it is not crash-durability proof, a native device collector, a signed/sandboxed product, or production privacy approval. Native collectors, artifacts, bindings and release support remain #4 and #5.' --silent
+          gh api repos/archnemix/Archx-RL/issues/30 --method PATCH -f state=closed -f state_reason=completed --silent
