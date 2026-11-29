@@ -31,6 +31,9 @@ SCHEMA = {
 # SQLite records CREATE statements without IF NOT EXISTS. Checking the exact
 # known definitions at startup avoids silently recreating lost state tables.
 EXPECTED_SCHEMA = {name: sql.replace(' IF NOT EXISTS', '') for name, sql in SCHEMA.items()}
+# An explicit offline backup freeze denies all current-version writers. Older
+# binaries lack this check and must be stopped and kept stopped by the operator.
+BACKUP_FREEZE_MARKER = 'archx_backup_freeze_v1'
 
 
 def persistent_checks(secret, settings):
@@ -132,6 +135,8 @@ class SQLiteEngine(Engine):
             if (persistent_checks(self.secret, self.settings) != self._persistent_checks or
                     not metadata_matches(con, self._persistent_checks)):
                 raise sqlite3.DatabaseError('Persistent metadata changed')
+            if con.execute('SELECT 1 FROM meta WHERE name=?', (BACKUP_FREEZE_MARKER,)).fetchone():
+                raise sqlite3.DatabaseError('Persistent store is frozen for offline backup')
         except (TypeError, ValueError, UnicodeError) as exc:
             raise sqlite3.DatabaseError('Persistent metadata changed') from exc
         return cursor
