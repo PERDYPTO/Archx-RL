@@ -14,6 +14,7 @@ from policy_migration import switch_policy, tighten_policy
 from replay import ReplayUnavailable, SQLiteReplay
 from signal_validation import synthetic_signal
 from sqlite_engine import SQLiteEngine, persistent_checks
+from versioned_key_rotation import VersionedSQLiteEngine
 
 SECRET = b'synthetic-migration-secret-0123456789'
 NOW = 1700000000.0
@@ -90,6 +91,27 @@ class PolicyMigrationTests(unittest.TestCase):
         self.assertEqual(restored.check(self.request('four'), peer)['decision'], 'allow')
         self.assertEqual(restored.check(self.request('five'), peer)['decision'], 'allow')
         self.assertEqual(restored.check(self.request('six'), peer)['decision'], 'rate_limited')
+
+    def test_versioned_policy_roundtrip_keeps_version_and_state(self):
+        path = str(Path(self.tmp.name) / 'versioned.sqlite')
+        def open_version(settings, version='v1'):
+            return VersionedSQLiteEngine(path, settings, SECRET, key_version=version,
+                                         clock=lambda: NOW)
+        original = open_version(self.old_policy)
+        peer = '192.0.2.8'
+        nonce = SQLiteReplay(original).issue(peer)
+        self.assertEqual(original.check(self.request('versioned'), peer)['decision'], 'allow')
+        stricter = policy(override={'max_requests': 1})
+        tighten_policy(original, stricter)
+        with self.assertRaises(ValueError): open_version(stricter, 'v2')
+        current = open_version(stricter)
+        self.assertEqual(current.check(self.request('extra'), peer)['decision'], 'rate_limited')
+        self.assertTrue(SQLiteReplay(current).consume(nonce, peer))
+        switch_policy(current, self.old_policy, allow_weakening=True)
+        restored = open_version(self.old_policy)
+        self.assertFalse(SQLiteReplay(restored).consume(nonce, peer))
+        self.assertEqual(restored.check(self.request('extra'), peer)['decision'], 'allow')
+        with self.assertRaises(ValueError): open_version(self.old_policy, 'v2')
 
     def test_stale_replay_cannot_issue_consume_cleanup_or_initialize(self):
         stale = SQLiteReplay(self.engine)
