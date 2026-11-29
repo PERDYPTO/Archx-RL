@@ -32,4 +32,8 @@ run_case custom tools/bin lib64
 if cmake -S . -B "$tmp/rejected" -DCMAKE_INSTALL_LIBDIR=/tmp/archx-absolute-lib > /dev/null 2>&1; then
   echo 'Absolute install directories should be rejected' >&2; exit 1
 fi
+if cmake -S . -B "$tmp/rejected-limited" -DARCHX_LIMITED_NATIVE=ON > "$tmp/rejected-limited.log" 2>&1; then
+  echo 'Linux must not silently ignore the limited native option' >&2; exit 1
+fi
+grep -q 'only available on Windows/macOS' "$tmp/rejected-limited.log"
 echo 'CMake relocated shared/static install and probe tests passed'
