@@ -146,6 +146,7 @@ static int status_priority(ax_signal_status status) {
 }
 
 int ax_signals_collect_linux_selected(ax_signal_set *out, unsigned mask) {
+  if (!out) return -1;
   memset(out, 0, sizeof *out);
   snprintf(out->os, sizeof out->os, "linux");
   struct utsname uts;
