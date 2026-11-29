@@ -5,9 +5,10 @@ The operator must stop ALL old clients (including older code that does not
 recheck metadata). Database and directory are trusted and privately owned.
 """
 import copy
+import secrets
 
 from engine import policy
-from sqlite_engine import SQLiteEngine, persistent_checks
+from sqlite_engine import POLICY_EPOCH_MARKER, SQLiteEngine, persistent_checks
 
 _MUTABLE = frozenset(('max_requests', 'ip_max_requests', 'device_max_requests',
                       'ip_challenge_after', 'messages'))
@@ -45,8 +46,11 @@ def switch_policy(engine, target, *, allow_weakening=False):
     """
     if type(allow_weakening) is not bool:
         raise ValueError('Explicit boolean authorization required')
-    if not isinstance(engine, SQLiteEngine):
-        raise ValueError('SQLiteEngine required')
+    # Subclasses may use a different schema or policy digest. Permit only the
+    # two implementations whose metadata semantics are explicitly supported.
+    from versioned_key_rotation import VersionedSQLiteEngine
+    if type(engine) not in (SQLiteEngine, VersionedSQLiteEngine):
+        raise ValueError('A schema-3 SQLite engine is required')
     old, new = _validated(engine.settings), _validated(target)
     if any(old.get(k) != new.get(k) for k in (set(old) | set(new)) - _MUTABLE):
         raise ValueError('Only quota tightening is supported')
@@ -63,10 +67,17 @@ def switch_policy(engine, target, *, allow_weakening=False):
     con = engine.connect()
     try:
         engine._begin_writer(con)
+        epoch = secrets.token_hex(32)
+        if (type(epoch) is not str or len(epoch) != 64 or
+                any(c not in '0123456789abcdef' for c in epoch) or epoch == engine._policy_epoch):
+            raise ValueError('Fresh policy generation unavailable')
         changed = con.execute("UPDATE meta SET value=? WHERE name='policy_check'",
                               (expected['policy_check'],)).rowcount
         if changed != 1:
             raise ValueError('Policy metadata missing')
+        con.execute('INSERT INTO meta(name,value) VALUES(?,?) '
+                    'ON CONFLICT(name) DO UPDATE SET value=excluded.value',
+                    (POLICY_EPOCH_MARKER, epoch))
         con.commit()
     except BaseException:
         con.rollback()

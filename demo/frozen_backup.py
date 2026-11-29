@@ -17,7 +17,8 @@ import tempfile
 from contextlib import contextmanager
 
 from replay import REPLAY_MARKER, REPLAY_SCHEMA
-from sqlite_engine import BACKUP_FREEZE_MARKER, EXPECTED_SCHEMA, SQLiteEngine, persistent_checks
+from sqlite_engine import (BACKUP_FREEZE_MARKER, EXPECTED_SCHEMA, POLICY_EPOCH_MARKER,
+                           SQLiteEngine, persistent_checks, policy_epoch)
 
 
 def _parent(path):
@@ -84,6 +85,10 @@ def _validate(con, checks, freeze=None):
                                 sql.replace(' IF NOT EXISTS', ''))
                          for name, sql in REPLAY_SCHEMA.items()})
     frozen = metadata.pop(BACKUP_FREEZE_MARKER, None)
+    # An optional policy epoch is validated as part of the snapshot but is not
+    # derivable from settings. It does not make a stale backup fresh.
+    policy_epoch(con)
+    metadata.pop(POLICY_EPOCH_MARKER, None)
     if frozen != freeze or objects != expected or metadata != checks:
         raise ValueError('Schema, metadata or freeze marker mismatch')
     if (con.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or

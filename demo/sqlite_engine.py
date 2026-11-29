@@ -34,6 +34,19 @@ EXPECTED_SCHEMA = {name: sql.replace(' IF NOT EXISTS', '') for name, sql in SCHE
 # An explicit offline backup freeze denies all current-version writers. Older
 # binaries lack this check and must be stopped and kept stopped by the operator.
 BACKUP_FREEZE_MARKER = 'archx_backup_freeze_v1'
+POLICY_EPOCH_MARKER = 'archx_policy_epoch_v1'
+
+
+def policy_epoch(con):
+    """Return a validated policy generation, or None for legacy databases."""
+    row = con.execute('SELECT value FROM meta WHERE name=?', (POLICY_EPOCH_MARKER,)).fetchone()
+    if row is None:
+        return None
+    value = row[0]
+    if (type(value) is not str or len(value) != 64 or
+            any(c not in '0123456789abcdef' for c in value)):
+        raise ValueError('Invalid policy generation')
+    return value
 
 
 def persistent_checks(secret, settings):
@@ -111,6 +124,10 @@ class SQLiteEngine(Engine):
                 con.executemany('INSERT INTO meta(name,value) VALUES(?,?)', self._persistent_checks.items())
             elif not metadata_matches(con, self._persistent_checks):
                 raise ValueError('Database secret, policy, or schema does not match; restore or migrate explicitly')
+            # Captured under the initialization transaction. A changed generation
+            # rejects a stale current-version engine even if policy returns to
+            # its previous value; old binaries do not enforce this marker.
+            self._policy_epoch = policy_epoch(con)
             con.commit()
         except Exception:
             con.rollback()
@@ -136,7 +153,8 @@ class SQLiteEngine(Engine):
         # worker running an older version without this check.
         try:
             if (self._current_persistent_checks() != self._persistent_checks or
-                    not metadata_matches(con, self._persistent_checks)):
+                    not metadata_matches(con, self._persistent_checks) or
+                    policy_epoch(con) != self._policy_epoch):
                 raise sqlite3.DatabaseError('Persistent metadata changed')
             if con.execute('SELECT 1 FROM meta WHERE name=?', (BACKUP_FREEZE_MARKER,)).fetchone():
                 raise sqlite3.DatabaseError('Persistent store is frozen for offline backup')

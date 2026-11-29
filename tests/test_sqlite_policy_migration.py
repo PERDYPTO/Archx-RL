@@ -10,10 +10,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
 from engine import policy
+from empty_key_rotation import rotate_empty_key
 from policy_migration import switch_policy, tighten_policy
 from replay import ReplayUnavailable, SQLiteReplay
 from signal_validation import synthetic_signal
-from sqlite_engine import SQLiteEngine, persistent_checks
+from sqlite_engine import POLICY_EPOCH_MARKER, SQLiteEngine, persistent_checks
 from versioned_key_rotation import VersionedSQLiteEngine
 
 SECRET = b'synthetic-migration-secret-0123456789'
@@ -63,7 +64,8 @@ class PolicyMigrationTests(unittest.TestCase):
 
     def test_explicit_policy_rollback_preserves_new_charges_and_consumption(self):
         peer = '192.0.2.1'
-        nonce = SQLiteReplay(self.engine).issue(peer)
+        old_replay = SQLiteReplay(self.engine)
+        nonce = old_replay.issue(peer)
         self.assertEqual(self.engine.check(self.request('one'), peer)['decision'], 'allow')
         stricter = policy(override={'max_requests': 2})
         tighten_policy(self.engine, stricter)
@@ -82,15 +84,38 @@ class PolicyMigrationTests(unittest.TestCase):
         switch_policy(current, self.old_policy, allow_weakening=True)
         self.assertEqual(before, self.snapshot())
         self.assertEqual(current.check(self.request('stale'), peer)['decision'], 'storage_error')
-        # The old engine has the same metadata after an A→B→A rollback, so
-        # it is valid again. Metadata checks are not a generation/fencing token.
-        self.assertEqual(self.engine.check(self.request('aba'), '192.0.2.99')['decision'], 'allow')
+        # Returning to A does not revive an A engine created before the change.
+        self.assertEqual(self.engine.check(self.request('aba'), '192.0.2.99')['decision'], 'storage_error')
+        with self.assertRaises(ReplayUnavailable): old_replay.issue(peer)
+        with self.assertRaises(ReplayUnavailable): old_replay.consume(nonce, peer)
         restored = self.open(self.old_policy)
         self.assertFalse(SQLiteReplay(restored).consume(nonce, peer))
         self.assertEqual(restored.check(self.request('three'), peer)['decision'], 'allow')
         self.assertEqual(restored.check(self.request('four'), peer)['decision'], 'allow')
         self.assertEqual(restored.check(self.request('five'), peer)['decision'], 'allow')
         self.assertEqual(restored.check(self.request('six'), peer)['decision'], 'rate_limited')
+
+    def test_generation_failure_and_corruption_fail_closed(self):
+        target = policy(override={'max_requests': 2})
+        for bad in ('broken', 'z' * 64, None):
+            with self.subTest(bad=bad), mock.patch('policy_migration.secrets.token_hex', return_value=bad):
+                with self.assertRaises(ValueError):
+                    tighten_policy(self.engine, target)
+                self.open(self.old_policy)
+                with sqlite3.connect(self.path) as con:
+                    self.assertIsNone(con.execute('SELECT value FROM meta WHERE name=?',
+                                                  (POLICY_EPOCH_MARKER,)).fetchone())
+        tighten_policy(self.engine, target)
+        current = self.open(target)
+        old_epoch = current._policy_epoch
+        with mock.patch('policy_migration.secrets.token_hex', return_value=old_epoch):
+            with self.assertRaises(ValueError):
+                switch_policy(current, self.old_policy, allow_weakening=True)
+        self.open(target)
+        with sqlite3.connect(self.path) as con:
+            con.execute('UPDATE meta SET value=? WHERE name=?', ('invalid', POLICY_EPOCH_MARKER))
+        self.assertEqual(current.check(self.request('corrupt'), '192.0.2.1')['decision'], 'storage_error')
+        with self.assertRaises(ValueError): self.open(target)
 
     def test_versioned_policy_roundtrip_keeps_version_and_state(self):
         path = str(Path(self.tmp.name) / 'versioned.sqlite')
@@ -112,6 +137,18 @@ class PolicyMigrationTests(unittest.TestCase):
         self.assertFalse(SQLiteReplay(restored).consume(nonce, peer))
         self.assertEqual(restored.check(self.request('extra'), peer)['decision'], 'allow')
         with self.assertRaises(ValueError): open_version(self.old_policy, 'v2')
+
+    def test_empty_key_rotation_accepts_recognized_policy_generation(self):
+        target = policy(override={'max_requests': 1})
+        tighten_policy(self.engine, target)
+        current = self.open(target)
+        generation = current._policy_epoch
+        replacement = b'synthetic-replacement-secret-0123456789'
+        rotate_empty_key(current, replacement)
+        rekeyed = SQLiteEngine(self.path, target, replacement, clock=lambda: NOW)
+        self.assertEqual(rekeyed._policy_epoch, generation)
+        self.assertEqual(current.check(self.request('old-key'), '192.0.2.1')['decision'], 'storage_error')
+        self.assertEqual(rekeyed.check(self.request('new-key'), '192.0.2.1')['decision'], 'allow')
 
     def test_stale_replay_cannot_issue_consume_cleanup_or_initialize(self):
         stale = SQLiteReplay(self.engine)
@@ -225,6 +262,26 @@ class PolicyMigrationTests(unittest.TestCase):
                 tighten_policy(self.engine, policy(override={'max_requests': 1}))
         self.assertEqual(self.open(self.old_policy).check(self.request('still-valid'), '192.0.2.1')['decision'], 'allow')
         with self.assertRaises(ValueError): self.open(policy(override={'max_requests': 1}))
+
+    def test_epoch_insert_failure_rolls_back_policy_change(self):
+        original_connect = self.engine.connect
+        class Fault:
+            def __init__(self): self.con = original_connect()
+            def __getattr__(self, name): return getattr(self.con, name)
+            def execute(self, sql, *args):
+                result = self.con.execute(sql, *args)
+                if sql.startswith('INSERT INTO meta(name,value)'):
+                    raise sqlite3.OperationalError('synthetic epoch fault after insert')
+                return result
+        with mock.patch.object(self.engine, 'connect', side_effect=Fault):
+            with self.assertRaises(sqlite3.OperationalError):
+                tighten_policy(self.engine, policy(override={'max_requests': 1}))
+        self.open(self.old_policy)
+        self.assertEqual(self.engine.check(self.request('intact'), '192.0.2.1')['decision'], 'allow')
+        with self.assertRaises(ValueError): self.open(policy(override={'max_requests': 1}))
+        with sqlite3.connect(self.path) as con:
+            self.assertIsNone(con.execute('SELECT value FROM meta WHERE name=?',
+                                          (POLICY_EPOCH_MARKER,)).fetchone())
 
     def test_mutating_engine_policy_or_secret_fails_closed(self):
         self.engine.settings['max_requests'] = 1

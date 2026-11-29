@@ -8,6 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
 from engine import policy
 from frozen_backup import freeze_and_backup, restore_frozen, resume_frozen
+from policy_migration import tighten_policy
 from quarantine_backup import create_backup, restore_after_quarantine
 from replay import SQLiteReplay
 from signal_validation import synthetic_signal
@@ -57,6 +58,27 @@ class VersionedBackupTests(unittest.TestCase):
         self.assertEqual(self.engine.check(self.request, PEER)['decision'], 'storage_error')
         with self.assertRaises((OSError, ValueError)):
             restore_frozen(self.backup, self.anchor, self.root / 'stale', SECRET, self.settings, key_version='v1')
+
+    def test_frozen_backup_after_policy_transition_keeps_generation(self):
+        self.settings = policy(override={'max_requests': 2, 'history_seconds': 60, 'window_seconds': 60})
+        self.path = self.root / 'policy-db'
+        old = self.open(self.path)
+        self.assertEqual(old.check(self.request, PEER)['decision'], 'allow')
+        nonce = SQLiteReplay(old).issue(PEER)
+        new_policy = policy(override={'max_requests': 1, 'history_seconds': 60, 'window_seconds': 60})
+        tighten_policy(old, new_policy)
+        self.settings = new_policy
+        current = self.open(self.path)
+        generation = current._policy_epoch
+        self.assertIsNotNone(generation)
+        freeze_and_backup(current, self.backup, self.anchor)
+        restore_frozen(self.backup, self.anchor, self.target, SECRET, self.settings, key_version='v1')
+        restored = self.open(self.target)
+        self.assertEqual(restored._policy_epoch, generation)
+        resume_frozen(restored, self.anchor)
+        self.assertEqual(restored.check(self.request, PEER)['decision'], 'rate_limited')
+        self.assertTrue(SQLiteReplay(restored).consume(nonce, PEER))
+        self.assertEqual(old.check(self.request, PEER)['decision'], 'storage_error')
 
     def test_stale_quarantine_requires_current_version_and_full_wait(self):
         self.assertEqual(self.engine.check(self.request, PEER)['decision'], 'allow')

@@ -7,7 +7,7 @@ calling this API. Never restore a stale database or reuse a compromised key.
 import hmac
 
 from replay import REPLAY_MARKER, REPLAY_SCHEMA
-from sqlite_engine import EXPECTED_SCHEMA, SQLiteEngine, persistent_checks
+from sqlite_engine import EXPECTED_SCHEMA, POLICY_EPOCH_MARKER, SQLiteEngine, persistent_checks
 
 
 def rotate_empty_key(engine, new_secret):
@@ -38,6 +38,8 @@ def rotate_empty_key(engine, new_secret):
                                   sql.replace(' IF NOT EXISTS', ''))
                           for name, sql in REPLAY_SCHEMA.items()}
         metadata = dict(con.execute('SELECT name,value FROM meta'))
+        # _begin_writer has already validated and compared this marker.
+        metadata.pop(POLICY_EPOCH_MARKER, None)
         marker = metadata.pop(REPLAY_MARKER, None)
         if marker is not None:
             if marker != '1': raise ValueError('Unrecognized replay metadata')
