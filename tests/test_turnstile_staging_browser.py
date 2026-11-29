@@ -25,11 +25,14 @@ TOKENS = ['fresh-one', 'fresh-two', 'fresh-three', 'fresh-four']
 class BrowserStagingTests(unittest.TestCase):
     def test_only_matching_https_fixture_url_is_accepted(self):
         self.assertEqual(browser.validate_config(VALUES), VALUES['HOSTNAME'])
+        for path in ('/', '/archx-stage/'):
+            self.assertEqual(browser.validate_config({**VALUES, 'URL': 'https://staging.example.invalid' + path}),
+                             VALUES['HOSTNAME'])
         bad_urls = ('http://staging.example.invalid/a', 'https://other.example.invalid/a',
                     'https://user@staging.example.invalid/a', 'https://staging.example.invalid:444/a',
                     'https://staging.example.invalid/a?token=secret',
                     'https://staging.example.invalid/a#fragment',
-                    'https://staging.example.invalid/a\n', 'https://staging.example.invalid/')
+                    'https://staging.example.invalid/a\n', 'https://staging.example.invalid')
         for url in bad_urls:
             with self.subTest(url=url), self.assertRaises((ValueError, TypeError)):
                 browser.validate_config({**VALUES, 'URL': url})
@@ -98,14 +101,16 @@ class BrowserStagingTests(unittest.TestCase):
         class Proxy:
             def __init__(self, obj): self.obj = obj
             def __getattr__(self, name): return getattr(self.obj, name)
+        current_url = VALUES['URL']
+        current_js_url = 'https://staging.example.invalid/archx-stage/stage.js'
         class Page(Proxy):
             def route(self, pattern, handler):
                 self.obj.route(pattern, handler)
                 def fake(route):
                     url = route.request.url
-                    if url == VALUES['URL']:
+                    if url == current_url:
                         route.fulfill(status=200, content_type='text/html', body=(fixture / 'index.html').read_bytes())
-                    elif url == 'https://staging.example.invalid/archx-stage/stage.js':
+                    elif url == current_js_url:
                         route.fulfill(status=200, content_type='application/javascript', body=(fixture / 'stage.js').read_bytes())
                     elif url.startswith('https://challenges.cloudflare.com/'):
                         route.fulfill(status=200, content_type='application/javascript', body=widget)
@@ -128,6 +133,10 @@ class BrowserStagingTests(unittest.TestCase):
         with patch('playwright.sync_api.sync_playwright', fake_playwright):
             self.assertEqual(browser.acquire_tokens(VALUES), ['synthetic-token-1', 'synthetic-token-2',
                                                                'synthetic-token-3', 'synthetic-token-4'])
+            current_url = 'https://staging.example.invalid/'
+            current_js_url = 'https://staging.example.invalid/stage.js'
+            self.assertEqual(browser.acquire_tokens({**VALUES, 'URL': current_url}),
+                             ['synthetic-token-1', 'synthetic-token-2', 'synthetic-token-3', 'synthetic-token-4'])
 
     def test_fixture_widget_callbacks_without_real_provider(self):
         script = r'''

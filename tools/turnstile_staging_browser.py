@@ -41,7 +41,7 @@ def validate_config(values):
     parts = urlsplit(url)
     if (parts.scheme != 'https' or parts.hostname != host or parts.port not in (None, 443) or
             parts.username is not None or parts.password is not None or parts.query or parts.fragment or
-            not parts.path.startswith('/') or parts.path.endswith('/')):
+            not parts.path.startswith('/')):
         raise ValueError('HTTPS fixture URL must match the staging hostname')
     return host
 
