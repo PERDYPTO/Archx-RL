@@ -78,10 +78,26 @@ int ax_private_fallback_id(char *out, size_t out_len) {
       (st.st_mode & 077) != 0) goto done;
   AX_STAGE(100);
   if (!no_extended_acl(dir)) goto done;
-  AX_STAGE(60);
+  AX_STAGE(610);
   lockfd = openat(dir, "lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-  if (lockfd < 0 || fstat(lockfd, &st) != 0 || !S_ISREG(st.st_mode) ||
-      st.st_uid != getuid() || (st.st_mode & 077) != 0 || st.st_nlink != 1) goto done;
+  if (lockfd < 0) {
+    if (errno == EINTR) AX_STAGE(611);
+    else if (errno == EACCES) AX_STAGE(612);
+    else if (errno == ENOENT) AX_STAGE(613);
+    else if (errno == ELOOP) AX_STAGE(614);
+    else if (errno == EMFILE || errno == ENFILE) AX_STAGE(615);
+    goto done;
+  }
+  AX_STAGE(620);
+  if (fstat(lockfd, &st) != 0) goto done;
+  AX_STAGE(630);
+  if (!S_ISREG(st.st_mode)) goto done;
+  AX_STAGE(640);
+  if (st.st_uid != getuid()) goto done;
+  AX_STAGE(650);
+  if ((st.st_mode & 077) != 0) goto done;
+  AX_STAGE(660);
+  if (st.st_nlink != 1) goto done;
   AX_STAGE(200);
   if (!no_extended_acl(lockfd)) goto done;
   AX_STAGE(70);
