@@ -59,8 +59,8 @@ class ObservedOpener:
         return Response()
 
 
-def run_scenarios(values, opener_factory=None):
-    """Return fixed-name statuses; opener_factory injects synthetic tests."""
+def run_scenarios(values, opener_factory=None, fault_opener_factory=None):
+    """Return fixed-name statuses; factories inject provider or transport tests."""
     if set(values) != set(NAMES): raise ValueError('Staging configuration incomplete')
     tokens = [values[name] for name in ('TOKEN_SUCCESS', 'TOKEN_HOSTNAME', 'TOKEN_ACTION', 'TOKEN_SECRET')]
     if (any(not isinstance(token, str) or not 1 <= len(token) <= 2048 for token in tokens) or
@@ -78,19 +78,24 @@ def run_scenarios(values, opener_factory=None):
         ('provider_hostname_mismatch', 'invalid', secret, wrong_host, action, tokens[1], 'provider_valid'),
         ('provider_action_mismatch', 'invalid', secret, host, wrong_action, tokens[2], 'provider_valid'),
         ('provider_invalid_secret', 'unavailable', invalid_secret, host, action, tokens[3], 'invalid_secret'),
-        ('simulated_timeout', 'unavailable', secret, host, action, 'synthetic-token', None),
-        ('simulated_upstream_failure', 'unavailable', secret, host, action, 'synthetic-token', None),
+        ('simulated_timeout', 'unavailable', 'synthetic-unused-secret', host, action, 'synthetic-token', None),
+        ('simulated_upstream_failure', 'unavailable', 'synthetic-unused-secret', host, action, 'synthetic-token', None),
     )
     results = []
     for label, wanted, selected_secret, expected_host, expected_action, token, evidence in cases:
-        if label == 'simulated_timeout': opener = FailureOpener(TimeoutError())
-        elif label == 'simulated_upstream_failure': opener = FailureOpener(OSError())
-        else: opener = opener_factory(label) if opener_factory else urllib.request.build_opener(NoRedirect())
+        if label == 'simulated_timeout':
+            opener = fault_opener_factory(label) if fault_opener_factory else FailureOpener(TimeoutError())
+        elif label == 'simulated_upstream_failure':
+            opener = fault_opener_factory(label) if fault_opener_factory else FailureOpener(OSError())
+        else:
+            opener = opener_factory(label) if opener_factory else urllib.request.build_opener(NoRedirect())
         observed = ObservedOpener(opener, host, action)
         verifier = Turnstile(site, selected_secret, expected_host, expected_action, opener=observed)
         try:
             result = verifier.verify(token)
-            ok = result == wanted and (evidence is None or getattr(observed, evidence))
+            ok = (result == wanted and (evidence is None or getattr(observed, evidence)) and
+                  (not label.startswith('simulated_') or fault_opener_factory is None or
+                   getattr(opener, 'fault_observed', False) is True))
         except Exception:
             # Never print provider/transport exceptions; they can contain data.
             ok = False

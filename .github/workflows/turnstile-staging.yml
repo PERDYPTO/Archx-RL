@@ -1,0 +1,56 @@
+# Secrets are confined to an explicitly approved, isolated staging job.
+# Never run this job on PRs or on unreviewed refs.
+name: Turnstile staging (manual approval)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/328e63a8-archx-rl
+
+permissions:
+  contents: read
+
+concurrency:
+  group: turnstile-staging
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/328e63a8-archx-rl')) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/arena/328e63a8-archx-rl' &&
+       vars.ARCHX_STAGING_PUSH_RUN == '1')
+    runs-on: ubuntu-latest
+    environment: turnstile-staging
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install staging browser dependencies
+        shell: bash
+        run: |
+          set -eu
+          python -m pip install -r tests/requirements-staging-test.txt
+          if command -v google-chrome >/dev/null 2>&1; then
+            echo "ARCHX_TEST_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+      - name: Run authorized staging checks
+        env:
+          ARCHX_STAGING_ENABLE: '1'
+          ARCHX_STAGING_SITEKEY: ${{ secrets.ARCHX_STAGING_SITEKEY }}
+          ARCHX_STAGING_SECRET: ${{ secrets.ARCHX_STAGING_SECRET }}
+          ARCHX_STAGING_HOSTNAME: ${{ secrets.ARCHX_STAGING_HOSTNAME }}
+          ARCHX_STAGING_ACTION: ${{ secrets.ARCHX_STAGING_ACTION }}
+          ARCHX_STAGING_URL: ${{ secrets.ARCHX_STAGING_URL }}
+          DEBUG: ''
+          NODE_DEBUG: ''
+          PWDEBUG: '0'
+        run: python tools/turnstile_staging_browser.py

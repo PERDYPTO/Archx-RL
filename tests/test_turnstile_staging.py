@@ -70,6 +70,17 @@ class StagingTests(unittest.TestCase):
         result = dict(run_scenarios(VALUES, opener_factory=lambda _label: fake))
         self.assertFalse(result['provider_invalid_secret'])
 
+    def test_controlled_faults_require_transport_evidence(self):
+        class UnobservedFailure:
+            fault_observed = False
+            def open(self, request, timeout): raise OSError('synthetic')
+        fake = FakeProvider()
+        results = dict(run_scenarios(VALUES, opener_factory=lambda _label: fake,
+                                     fault_opener_factory=lambda _label: UnobservedFailure()))
+        self.assertTrue(results['provider_success'])
+        self.assertFalse(results['simulated_timeout'])
+        self.assertFalse(results['simulated_upstream_failure'])
+
     def test_distinct_tokens_required_before_any_verification(self):
         duplicate = {**VALUES, 'TOKEN_SECRET': VALUES['TOKEN_SUCCESS']}
         with self.assertRaises(ValueError): run_scenarios(duplicate)

@@ -1,0 +1,152 @@
+"""Synthetic tests for the manually approved staging-browser harness."""
+import contextlib
+import importlib.util
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
+import turnstile_staging_browser as browser
+from security import Turnstile
+from turnstile_network_fault import ControlledFaultOpener
+
+VALUES = {'SITEKEY': 'synthetic-sitekey', 'SECRET': 'private-secret-marker',
+          'HOSTNAME': 'staging.example.invalid', 'ACTION': 'staging_action',
+          'URL': 'https://staging.example.invalid/archx-stage/index.html'}
+TOKENS = ['fresh-one', 'fresh-two', 'fresh-three', 'fresh-four']
+
+
+class BrowserStagingTests(unittest.TestCase):
+    def test_only_matching_https_fixture_url_is_accepted(self):
+        self.assertEqual(browser.validate_config(VALUES), VALUES['HOSTNAME'])
+        bad_urls = ('http://staging.example.invalid/a', 'https://other.example.invalid/a',
+                    'https://user@staging.example.invalid/a', 'https://staging.example.invalid:444/a',
+                    'https://staging.example.invalid/a?token=secret',
+                    'https://staging.example.invalid/a#fragment',
+                    'https://staging.example.invalid/a\n', 'https://staging.example.invalid/')
+        for url in bad_urls:
+            with self.subTest(url=url), self.assertRaises((ValueError, TypeError)):
+                browser.validate_config({**VALUES, 'URL': url})
+        with self.assertRaises(ValueError):
+            browser.validate_config({**VALUES, 'HOSTNAME': '127.0.0.1', 'URL': 'https://127.0.0.1/a'})
+
+    def test_browser_child_environment_excludes_secrets_and_restores_on_failure(self):
+        original = {'PATH': '/synthetic/path', 'HOME': '/synthetic/home',
+                    'ARCHX_STAGING_SECRET': 'private-secret-marker', 'DEBUG': 'private-debug-marker'}
+        with patch.dict(os.environ, original, clear=True):
+            with self.assertRaises(RuntimeError):
+                with browser.browser_environment() as clean:
+                    self.assertEqual(clean, {'PATH': '/synthetic/path', 'HOME': '/synthetic/home'})
+                    self.assertEqual(dict(os.environ), clean)
+                    raise RuntimeError('synthetic')
+            self.assertEqual(dict(os.environ), original)
+
+    def test_only_fresh_tokens_are_passed_in_memory_to_scenarios(self):
+        seen = []
+        def run(values, opener_factory, fault_opener_factory):
+            seen.append(values.copy())
+            self.assertTrue(isinstance(fault_opener_factory('simulated_timeout'), ControlledFaultOpener))
+            self.assertTrue(callable(opener_factory))
+            return [('synthetic', True)]
+        self.assertEqual(browser.execute(VALUES, lambda _: TOKENS, run), [('synthetic', True)])
+        self.assertNotIn('URL', seen[0])
+        self.assertEqual([seen[0][key] for key in ('TOKEN_SUCCESS', 'TOKEN_HOSTNAME',
+                                                   'TOKEN_ACTION', 'TOKEN_SECRET')], TOKENS)
+        for tokens in ([*TOKENS[:3], TOKENS[0]], TOKENS[:3], ['', *TOKENS[1:]]):
+            with self.subTest(tokens=tokens), self.assertRaises(ValueError):
+                browser.execute(VALUES, lambda _: tokens, run)
+        self.assertEqual(len(seen), 1)
+
+    def test_main_never_logs_exceptions_or_configuration(self):
+        env = {'ARCHX_STAGING_ENABLE': '1', **{'ARCHX_STAGING_' + key: value for key, value in VALUES.items()}}
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, env, clear=True), patch.object(browser, 'execute',
+                side_effect=ValueError('private-secret-marker fresh-one staging.example.invalid')), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(browser.main(), 2)
+        for secret in (*VALUES.values(), *TOKENS):
+            self.assertNotIn(secret, out.getvalue() + err.getvalue())
+
+    def test_real_loopback_transport_timeout_and_close(self):
+        for mode in ('close', 'timeout'):
+            with self.subTest(mode=mode):
+                opener = ControlledFaultOpener(mode)
+                verifier = Turnstile('synthetic-sitekey', 'synthetic-unused-secret',
+                                     'staging.example.invalid', 'staging_action', opener=opener)
+                start = time.monotonic()
+                self.assertEqual(verifier.verify('synthetic-token'), 'unavailable')
+                self.assertTrue(opener.fault_observed)
+                if mode == 'timeout':
+                    self.assertGreaterEqual(time.monotonic() - start, 4.5)
+
+    @unittest.skipUnless(importlib.util.find_spec('playwright') and os.environ.get('ARCHX_TEST_CHROME'),
+                         'Optional real-browser fixture needs Playwright and a local Chromium')
+    def test_real_browser_pipeline_with_intercepted_synthetic_provider(self):
+        # No external network: serve the actual fixture and a fake widget by
+        # intercepting every browser request, while using the real browser API.
+        from playwright.sync_api import sync_playwright as real_playwright
+        fixture = Path(__file__).resolve().parents[1] / 'tools/turnstile-stage'
+        widget = b"""let counter = 0; window.turnstile = {
+          render: (_, opts) => {const id = ++counter; setTimeout(() => opts.callback('synthetic-token-' + id), 0); return id;},
+          remove: () => {}};"""
+        class Proxy:
+            def __init__(self, obj): self.obj = obj
+            def __getattr__(self, name): return getattr(self.obj, name)
+        class Page(Proxy):
+            def route(self, pattern, handler):
+                self.obj.route(pattern, handler)
+                def fake(route):
+                    url = route.request.url
+                    if url == VALUES['URL']:
+                        route.fulfill(status=200, content_type='text/html', body=(fixture / 'index.html').read_bytes())
+                    elif url == 'https://staging.example.invalid/archx-stage/stage.js':
+                        route.fulfill(status=200, content_type='application/javascript', body=(fixture / 'stage.js').read_bytes())
+                    elif url.startswith('https://challenges.cloudflare.com/'):
+                        route.fulfill(status=200, content_type='application/javascript', body=widget)
+                    else:
+                        route.abort()
+                self.obj.route(pattern, fake)
+        class Context(Proxy):
+            def new_page(self): return Page(self.obj.new_page())
+        class Browser(Proxy):
+            def new_context(self, **kw): return Context(self.obj.new_context(**kw))
+        class Chromium(Proxy):
+            def launch(self, **kw): return Browser(self.obj.launch(**kw))
+        class Playwright(Proxy):
+            @property
+            def chromium(self): return Chromium(self.obj.chromium)
+        @contextlib.contextmanager
+        def fake_playwright():
+            with real_playwright() as playwright:
+                yield Playwright(playwright)
+        with patch('playwright.sync_api.sync_playwright', fake_playwright):
+            self.assertEqual(browser.acquire_tokens(VALUES), ['synthetic-token-1', 'synthetic-token-2',
+                                                               'synthetic-token-3', 'synthetic-token-4'])
+
+    def test_fixture_widget_callbacks_without_real_provider(self):
+        script = r'''
+const fs = require('fs'); const vm = require('vm');
+const code = fs.readFileSync(process.argv[1], 'utf8');
+let removed = 0;
+const window = {turnstile: {
+  render: (_, options) => { setTimeout(() => options.callback('synthetic-token'), 0); return 7; },
+  remove: id => { if (id === 7) removed++; }
+}};
+vm.runInNewContext(code, {window, setTimeout, clearTimeout});
+window.archxStage.issue('synthetic-sitekey', 'synthetic_action').then(value => {
+  if (value !== 'synthetic-token' || removed !== 1) process.exitCode = 1;
+}).catch(() => { process.exitCode = 1; });
+'''
+        fixture = Path(__file__).resolve().parents[1] / 'tools/turnstile-stage/stage.js'
+        result = subprocess.run(['node', '-e', script, str(fixture)], capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        self.assertEqual(result.stdout, b'')
+
+
+if __name__ == '__main__': unittest.main(verbosity=2)

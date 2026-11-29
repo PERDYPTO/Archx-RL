@@ -1,0 +1,2 @@
+# Used by the synthetic browser harness and manually approved staging job.
+playwright==1.55.0

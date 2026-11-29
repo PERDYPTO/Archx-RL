@@ -1,5 +1,25 @@
 # Opt-in Turnstile staging probe
 
+## Approved GitHub Actions browser workflow
+
+`.github/workflows/turnstile-staging.yml` adds a **separate, opt-in** staging job; it never runs on pull requests and is not a required PR check. It does not itself establish a provider success. An operator must first create an isolated Cloudflare widget and deploy the unchanged `tools/turnstile-stage/index.html` and `stage.js` together under an HTTPS hostname authorized for that widget, for example `https://staging.example/archx-stage/index.html`. The endpoint and domain, TLS certificate, static hosting and Cloudflare configuration must be controlled and reviewed by the operator; do not add unrelated scripts or third-party analytics to the page. The site must serve both files from the same path without redirects, queries or authentication, because a disposable browser will visit it. Treat web access logs and Cloudflare telemetry as sensitive, even though the fixture sends no application or personal data. A managed widget that requires human interaction or blocks a headless CI runner may fail: the workflow does not bypass such challenges or substitute test tokens for real ones.
+
+In GitHub **Settings → Environments**, create `turnstile-staging`. Require a trusted reviewer for deployments and restrict allowed deployment branches to the reviewed branch(es); never approve a run from an unreviewed commit. Add these five **environment secrets** (not workflow inputs, code, issue comments, logs or chat):
+
+- `ARCHX_STAGING_SITEKEY`: that widget's site key.
+- `ARCHX_STAGING_SECRET`: the matching widget's secret key.
+- `ARCHX_STAGING_HOSTNAME`: its authorized DNS hostname only, without scheme, path or port.
+- `ARCHX_STAGING_ACTION`: the action to bind to the widget, letters/digits/underscore/hyphen only, at most 32 characters.
+- `ARCHX_STAGING_URL`: the exact HTTPS URL of the deployed `index.html` on that same hostname, with no query, fragment or redirect.
+
+Review this workflow and the exact ref before approving any run. Do not enable Actions debug/step logging for the staging job. Do not install or run untrusted changes with environment secrets; anyone able to change approved code or bypass environment review may exfiltrate them. The job uses a disposable GitHub-hosted runner with read-only repository token permissions, disables checkout credential persistence, generates four distinct tokens in the browser **in memory** immediately before verification, does not pass the secret to the Playwright/Chromium child process, and emits fixed scenario names and pass/fail only. Its browser permits network requests only to the staging hostname and `challenges.cloudflare.com`, and its verifier does not use ambient HTTP proxies. This reduces exposure; it does not protect against a compromised runner, dependency, staging host, same-origin script or Cloudflare. Rotate the staging secret if exposure is suspected. No token secrets need to be created.
+
+`workflow_dispatch` becomes available when this workflow is present on the default branch; select only a reviewed `main` or session-branch ref. Before that, an administrator can explicitly opt in to the session branch's **next push** by setting repository Actions variable `ARCHX_STAGING_PUSH_RUN` to `1`, after setting the protected environment and secrets. Tell the agent when ready so a new push can trigger the run, approve that exact run in GitHub, then remove the variable to disable push-triggered runs. Never set the variable on an unreviewed branch. A queue or required review happens **before** tokens are minted, so tokens are not stored as GitHub secrets and do not expire while waiting for approval. A manual dispatch remains available after the workflow reaches the default branch.
+
+The provider success, invalid token, hostname/action mismatch and invalid-secret checks use actual Siteverify responses and require the expected evidence, not merely an adapter denial. Two separately labeled simulated fault cases use a loopback-only CONNECT endpoint to induce an actual five-second socket timeout and connection close; they never establish a provider tunnel and use only synthetic credentials. They show local transport failure handling, **not** a real Cloudflare outage. Local synthetic tests also use an intercepted browser fixture, fake provider and fault injection; they must never be cited as real staging results. Sanitized run conclusions, no configuration values, can be linked to #26 only after the real run is reviewed.
+
+## Existing manual-token probe
+
 This prepares #26 but **is not evidence of a real provider test**. No staging secret or fresh provider-issued tokens were available or used. `tools/turnstile_staging.py` is opt-in; deterministic regression uses only a fake provider. The project remains an unreleased prototype and this probe is not a supported deployment guide.
 
 An operator controlling an isolated staging widget, authorized staging hostname and action can supply the following environment variables through their own secret-management mechanism, not chat, source files, command-line arguments, shell history, CI logs or public issue comments:

@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           python3 -m venv "$RUNNER_TEMP/archx-test-venv"
-          "$RUNNER_TEMP/archx-test-venv/bin/pip" install -r demo/requirements-secure.txt -r tests/requirements-proxy.txt
+          "$RUNNER_TEMP/archx-test-venv/bin/pip" install -r demo/requirements-secure.txt -r tests/requirements-proxy.txt -r tests/requirements-staging-test.txt
           echo "$RUNNER_TEMP/archx-test-venv/bin" >> "$GITHUB_PATH"
           npm ci --prefix demo/browser
           npm ci --prefix bindings/node
