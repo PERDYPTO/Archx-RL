@@ -35,6 +35,9 @@ try {
     Set-Acl -Path $folder -AclObject $access
     $exe = Join-Path $folder 'fixture.exe'
     Copy-Item 'build/platform/Release/archx_private_fallback.exe' $exe
+    $probe = Join-Path $folder 'probe.exe'
+    Copy-Item 'build/native-relocated/bin/archx-probe.exe' $probe
+    Copy-Item 'build/native-relocated/bin/archx.dll' (Join-Path $folder 'archx.dll')
     $data = Join-Path $folder 'data'
     New-Item -ItemType Directory -Path $data | Out-Null
     function Invoke-Child([string] $file, [string] $arguments) {
@@ -57,7 +60,7 @@ try {
             $out = $proc.StandardOutput.ReadToEndAsync()
             $err = $proc.StandardError.ReadToEndAsync()
             if (-not $proc.WaitForExit(20000)) { $proc.Kill(); throw 'timeout' }
-            if ($proc.ExitCode -ne 0 -or $out.Result.Length -gt 128) { throw 'child failed' }
+            if ($proc.ExitCode -ne 0 -or $out.Result.Length -gt 2048) { throw 'child failed' }
             return $out.Result.Trim()
         } finally { $proc.Dispose() }
     }
@@ -66,6 +69,12 @@ try {
     $second = Invoke-Child $exe '--require-standard-user'
     if ($first -cnotmatch '^[0-9a-f]{64}$' -or $first -cne $second) { throw 'unstable fallback' }
     $first = $null; $second = $null
+    $stage = 'standard-user-native-collector'
+    $collection = (Invoke-Child $probe 'collect') | ConvertFrom-Json
+    if ($collection.platform -cne 'windows' -or $collection.signals.Count -ne 3) { throw 'invalid collection' }
+    $identifier = (Invoke-Child $probe 'identify --pepper synthetic-pepper') | ConvertFrom-Json
+    if ($identifier.device_hash -cnotmatch '^[0-9a-f]{64}$') { throw 'invalid result' }
+    $identifier = $null; $collection = $null
     $stage = 'remove-user-owned-data'
     $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
     $null = Invoke-Child $cmd ('/d /c rmdir /s /q "' + (Join-Path $data 'archx') + '"')

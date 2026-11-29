@@ -89,6 +89,25 @@ jobs:
             export ARCHX_CRYPTO_TEST_LIB="$PWD/build/platform/libarchx_crypto_fixture.dylib"
             python3 tests/test_crypto_differential.py
           fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: github.event_name == 'push' && runner.os == 'Windows'
+        with:
+          node-version: '22'
+      - name: Build and load opt-in Windows collector and bindings
+        if: github.event_name == 'push' && runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          cmake -S . -B build/native-collector -A x64 -DARCHX_LIMITED_NATIVE=ON -DARCHX_RESEARCH_NATIVE_COLLECTORS=ON -DARCHX_RESEARCH_PRIVATE_FALLBACK=ON
+          cmake --build build/native-collector --config Release --parallel 2
+          cmake --install build/native-collector --config Release --prefix "$PWD/build/native-install"
+          mv build/native-install build/native-relocated
+          export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-relocated/bin/archx.dll")"
+          export ARCHX_NATIVE_OS=windows
+          python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-relocated/bin/archx-probe.exe")" windows
+          python tests/platform/test_native_binding.py
+          npm ci --prefix bindings/node
+          node tests/platform/test_native_binding.cjs
       - name: Test private fallback as a temporary standard user
         if: github.event_name == 'push' && runner.os == 'Windows' && runner.environment == 'github-hosted'
         shell: pwsh
