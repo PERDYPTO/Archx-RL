@@ -91,10 +91,14 @@ else()
 endif()
 target_link_libraries(archx-probe PRIVATE archx_shared)
 if(APPLE)
-  set_target_properties(archx-probe PROPERTIES INSTALL_RPATH "@loader_path/${archx_lib_from_bin}")
+  set_target_properties(archx-probe PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE
+    INSTALL_RPATH "@loader_path;@loader_path/${archx_lib_from_bin}")
 elseif(NOT WIN32)
-  set_target_properties(archx-probe PROPERTIES BUILD_RPATH_USE_ORIGIN TRUE
-    INSTALL_RPATH "$ORIGIN/${archx_lib_from_bin}")
+  # The executable and library are colocated in the build tree; an installed
+  # executable can also find the configured libdir. Avoid CMake's RPATH padding
+  # with empty entries, which would search the current working directory.
+  set_target_properties(archx-probe PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE
+    INSTALL_RPATH "$ORIGIN;$ORIGIN/${archx_lib_from_bin}")
 endif()
 
 set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/Archx")

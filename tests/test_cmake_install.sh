@@ -37,6 +37,9 @@ if cmake -S . -B "$tmp/rejected-limited" -DARCHX_LIMITED_NATIVE=ON > "$tmp/rejec
 fi
 grep -q 'only available on Windows/macOS' "$tmp/rejected-limited.log"
 ARCHX_BUILD_DIR="$tmp/wrapper" sh ./build.sh --release
+# No absolute build path or empty (current-directory) search component.
+wrapper_path=$(readelf -d "$tmp/wrapper/archx-probe" | sed -n 's/.*Library runpath: \[\(.*\)\].*/\1/p')
+[ "$wrapper_path" = '$ORIGIN:$ORIGIN/../lib' ] || { echo "Unexpected wrapper runpath: $wrapper_path" >&2; exit 1; }
 "$tmp/wrapper/archx-probe" check synthetic --capacity 1 --refill-per-sec 0 | python3 -c 'import json,sys; assert json.load(sys.stdin)["decision"] == "allow"'
 [ -f "$tmp/wrapper/libarchx.a" ] && [ -f "$tmp/wrapper/libarchx.so" ]
 if ARCHX_BUILD_DIR="$tmp/wrapper-rejected" sh ./build.sh --limited-native > "$tmp/wrapper-rejected.log" 2>&1; then
