@@ -16,23 +16,34 @@
 #include <sys/mount.h>
 #endif
 
+#ifdef AX_PRIVATE_TEST_DIAGNOSTICS
+static int diagnostic_stage;
+int ax_private_fallback_test_stage(void) { return diagnostic_stage; }
+#define AX_STAGE(n) (diagnostic_stage = (n))
+#define AX_DETAIL(n) (diagnostic_stage += (n))
+#else
+#define AX_STAGE(n) ((void)0)
+#define AX_DETAIL(n) ((void)0)
+#endif
+
 static int no_extended_acl(int fd) {
 #ifdef __APPLE__
   /* Only the researched local APFS case is eligible; fail closed if ACL
    * information cannot be obtained or a directory/file carries any ACL. */
   struct statfs fs;
-  if (fstatfs(fd, &fs) != 0 || strcmp(fs.f_fstypename, "apfs") != 0) return 0;
+  if (fstatfs(fd, &fs) != 0 || strcmp(fs.f_fstypename, "apfs") != 0) { AX_DETAIL(1); return 0; }
   errno = 0;
   acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
-  if (acl) { acl_free(acl); return 0; }
-  if (errno != ENOENT) return 0;
+  if (acl) { acl_free(acl); AX_DETAIL(2); return 0; }
+  if (errno != ENOENT) { AX_DETAIL(3); return 0; }
   filesec_t security = filesec_init();
-  if (!security) return 0;
+  if (!security) { AX_DETAIL(4); return 0; }
   struct stat checked;
   int present = 1;
   int ok = fstatx_np(fd, &checked, security) == 0 &&
            filesec_query_property(security, FILESEC_ACL, &present) == 0 && !present;
   filesec_free(security);
+  if (!ok) AX_DETAIL(5);
   return ok;
 #else
   (void)fd;
@@ -41,6 +52,7 @@ static int no_extended_acl(int fd) {
 }
 
 int ax_private_fallback_id(char *out, size_t out_len) {
+  AX_STAGE(10);
   if (!out || out_len < 65) return -1;
   const char *base = getenv("XDG_DATA_HOME");
   const char *child = "archx";
@@ -48,32 +60,48 @@ int ax_private_fallback_id(char *out, size_t out_len) {
     base = getenv("HOME");
     child = ".archx";
   }
+  AX_STAGE(20);
   if (!base || base[0] != '/') return -1;
   char path[1024];
   int n = snprintf(path, sizeof path, "%s/%s", base, child);
   if (n < 0 || (size_t)n >= sizeof path) return -1;
+  AX_STAGE(30);
   if (mkdir(path, 0700) != 0 && errno != EEXIST) return -1;
+  AX_STAGE(40);
   int dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (dir < 0) return -1;
   struct stat st;
   int fd = -1, lockfd = -1, result = -1, locked = 0;
   char hex[65];
+  AX_STAGE(50);
   if (fstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
-      (st.st_mode & 077) != 0 || !no_extended_acl(dir)) goto done;
+      (st.st_mode & 077) != 0) goto done;
+  AX_STAGE(100);
+  if (!no_extended_acl(dir)) goto done;
+  AX_STAGE(60);
   lockfd = openat(dir, "lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (lockfd < 0 || fstat(lockfd, &st) != 0 || !S_ISREG(st.st_mode) ||
-      st.st_uid != getuid() || (st.st_mode & 077) != 0 || st.st_nlink != 1 ||
-      !no_extended_acl(lockfd) || flock(lockfd, LOCK_EX) != 0) goto done;
+      st.st_uid != getuid() || (st.st_mode & 077) != 0 || st.st_nlink != 1) goto done;
+  AX_STAGE(200);
+  if (!no_extended_acl(lockfd)) goto done;
+  AX_STAGE(70);
+  if (flock(lockfd, LOCK_EX) != 0) goto done;
   locked = 1;
+  AX_STAGE(80);
   fd = openat(dir, "device_id", O_RDWR | O_CLOEXEC | O_NOFOLLOW);
   if (fd < 0 && errno == ENOENT) {
     unsigned char raw[32];
+    AX_STAGE(90);
     if (ax_platform_random(raw, sizeof raw) != 0) goto done;
     ax_hex_encode(raw, sizeof raw, hex);
     memset(raw, 0, sizeof raw);
+    AX_STAGE(110);
     fd = openat(dir, "device_id", O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != getuid() ||
-        (st.st_mode & 077) != 0 || st.st_nlink != 1 || !no_extended_acl(fd)) goto done;
+        (st.st_mode & 077) != 0 || st.st_nlink != 1) goto done;
+    AX_STAGE(300);
+    if (!no_extended_acl(fd)) goto done;
+    AX_STAGE(120);
     size_t offset = 0;
     while (offset < 64) {
       ssize_t written = write(fd, hex + offset, 64 - offset);
@@ -81,10 +109,17 @@ int ax_private_fallback_id(char *out, size_t out_len) {
       if (written <= 0) goto done;
       offset += (size_t)written;
     }
-    if (fsync(fd) != 0 || fsync(dir) != 0) goto done;
+    AX_STAGE(130);
+    if (fsync(fd) != 0) goto done;
+    AX_STAGE(140);
+    if (fsync(dir) != 0) goto done;
   } else {
+    AX_STAGE(150);
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != getuid() ||
-        (st.st_mode & 077) != 0 || st.st_nlink != 1 || st.st_size != 64 || !no_extended_acl(fd)) goto done;
+        (st.st_mode & 077) != 0 || st.st_nlink != 1 || st.st_size != 64) goto done;
+    AX_STAGE(400);
+    if (!no_extended_acl(fd)) goto done;
+    AX_STAGE(160);
     size_t offset = 0;
     while (offset < 64) {
       ssize_t count = read(fd, hex + offset, 64 - offset);
@@ -97,11 +132,12 @@ int ax_private_fallback_id(char *out, size_t out_len) {
       if (!((hex[i] >= '0' && hex[i] <= '9') || (hex[i] >= 'a' && hex[i] <= 'f'))) goto done;
   }
   result = 0;
+  AX_STAGE(0);
 done:
-  if (fd >= 0 && close(fd) != 0) result = -1;
-  if (locked && flock(lockfd, LOCK_UN) != 0) result = -1;
-  if (lockfd >= 0 && close(lockfd) != 0) result = -1;
-  if (close(dir) != 0) result = -1;
+  if (fd >= 0 && close(fd) != 0) { if (result == 0) AX_STAGE(170); result = -1; }
+  if (locked && flock(lockfd, LOCK_UN) != 0) { if (result == 0) AX_STAGE(180); result = -1; }
+  if (lockfd >= 0 && close(lockfd) != 0) { if (result == 0) AX_STAGE(190); result = -1; }
+  if (close(dir) != 0) { if (result == 0) AX_STAGE(210); result = -1; }
   if (result == 0) memcpy(out, hex, sizeof hex);
   return result;
 }

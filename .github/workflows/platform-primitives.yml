@@ -213,6 +213,11 @@ jobs:
               echo "Downloaded artifact $label: passed"
             else
               echo "::error::Downloaded artifact check failed at $label"
+              case "$label" in
+                fallback*)
+                  stages="$(grep -oE 'fallback-stage=[0-9]+' "$stage_log" | sort -u || true)"
+                  if [ -n "$stages" ]; then echo "::notice::Synthetic fallback categories: $stages"; fi ;;
+              esac
               return 1
             fi
           }
@@ -239,7 +244,7 @@ jobs:
           # Earlier ARM runs failed without a safe phase marker. Repeat the
           # actual checks to investigate; never print captured host output.
           if [ "$RUNNER_OS" = macOS ] && [ "$RUNNER_ARCH" = ARM64 ]; then
-            for iteration in 1 2 3 4; do
+            for iteration in 1 2 3 4 5 6 7 8; do
               run_checked "fallback-repeat-$iteration" python3 tests/platform/test_private_fallback.py "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback" posix
               run_checked "cli-repeat-$iteration" python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
               run_checked "python-repeat-$iteration" python3 tests/platform/test_native_binding.py

@@ -33,6 +33,9 @@ int main(int argc, char **argv) {
   if (ax_private_fallback_id(NULL, sizeof value) != -1 ||
       ax_private_fallback_id(value, sizeof value - 1) != -1 || value[0] != 'X') return 2;
   if (ax_private_fallback_id(value, sizeof value) != 0) {
+#if defined(AX_PRIVATE_TEST_DIAGNOSTICS) && !defined(_WIN32)
+    fprintf(stderr, "fallback-stage=%d\n", ax_private_fallback_test_stage());
+#endif
     if (value[0] != 'X') return 3;
     return 1;
   }

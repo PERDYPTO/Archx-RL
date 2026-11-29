@@ -1,5 +1,6 @@
 """Synthetic native persistence checks; captured identifiers are never printed."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -11,13 +12,27 @@ with tempfile.TemporaryDirectory(prefix='archx-private-fallback-') as directory:
     env = dict(os.environ, XDG_DATA_HOME=directory, LOCALAPPDATA=directory)
     def run():
         return subprocess.run([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
-    peers = [subprocess.Popen([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(12)]
-    values = []
-    for proc in peers:
-        stdout, stderr = proc.communicate(timeout=30)
-        if proc.returncode != 0:
-            raise RuntimeError('parallel fallback creation failed: ' + stderr.decode(errors='replace'))
-        values.append(stdout.strip())
+    peers, values, failures = [], [], []
+    try:
+        for _ in range(12):
+            peers.append(subprocess.Popen([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+        for proc in peers:
+            stdout, stderr = proc.communicate(timeout=30)
+            if proc.returncode != 0:
+                # Only fixed numeric fixture stages may leave the harness;
+                # arbitrary stderr could contain sensitive paths or values.
+                categories = re.findall(rb'fallback-stage=([0-9]{1,3})\b', stderr)
+                failures.extend('fallback-stage=' + value.decode('ascii') for value in categories)
+                if not categories: failures.append('unspecified')
+            else:
+                values.append(stdout.strip())
+    finally:
+        for proc in peers:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate(timeout=5)
+    if failures:
+        raise RuntimeError('parallel fallback creation failed: ' + ', '.join(sorted(set(failures))))
     assert len(set(values)) == 1 and len(values[0]) == 64
     storage = root / 'archx'
     file = storage / 'device_id'
