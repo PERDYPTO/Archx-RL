@@ -59,6 +59,46 @@ class BoundaryTests(unittest.TestCase):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 ObservedServer(('127.0.0.1', 0), Handler, **settings)
 
+    def test_clock_faults_fail_closed_close_active_and_recover(self):
+        def raises():
+            raise RuntimeError('synthetic secret exception')
+        for bad in (float('nan'), float('inf'), True, 'wrong', 10**1000, 99.0, raises):
+            with self.subTest(clock_type=type(bad).__name__):
+                state = [100.0]
+                def clock():
+                    value = state[0]
+                    return value() if callable(value) else value
+                server = self.start_server(clock=clock, connection_rate=10, connection_burst=10)
+                held = socket.create_connection(('127.0.0.1', server.server_port), timeout=2)
+                held.settimeout(2)
+                try:
+                    held.sendall(b'GET / HTTP/1.1\r\nHost: example\r\nX-Slow: ')
+                    self.assertTrue(server.admitted.wait(2))
+                    state[0] = bad
+                    server.service_actions()
+                    self.assertEqual(held.recv(1), b'')
+                    with self.assertRaises((http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError)):
+                        self.http(server, 'GET', '/')
+                    state[0] = 101.0
+                    end = time.monotonic() + 2
+                    while time.monotonic() < end:
+                        with server.lock:
+                            if not server.active:
+                                break
+                        time.sleep(.01)
+                    else:
+                        self.fail('closed connection did not release its handler')
+                    self.assertEqual(self.http(server, 'GET', '/'), 200)
+                finally:
+                    held.close()
+
+    def test_invalid_initial_clock_is_rejected_before_bind(self):
+        for bad in (None, True, float('nan'), float('inf'), 10**1000):
+            with self.subTest(clock_type=type(bad).__name__), self.assertRaises(ValueError):
+                ObservedServer(('127.0.0.1', 0), Handler, clock=lambda: bad)
+        with self.assertRaises(ValueError):
+            ObservedServer(('127.0.0.1', 0), Handler, clock=None)
+
     def test_global_quota_covers_get_challenge_and_post_and_recovers(self):
         now = [100.0]
         server = self.start_server(connection_rate=1, connection_burst=3, clock=lambda: now[0])

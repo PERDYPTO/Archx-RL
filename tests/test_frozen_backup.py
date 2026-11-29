@@ -45,6 +45,8 @@ class FrozenBackupTests(unittest.TestCase):
     def test_backup_restore_fences_old_and_restored_instances_and_preserves_state(self):
         self.assertEqual(self.engine.check(self.request, PEER)['decision'], 'allow')
         nonce = self.replay.issue(PEER)
+        consumed = self.replay.issue(PEER)
+        self.assertTrue(self.replay.consume(consumed, PEER))
         freeze_and_backup(self.engine, self.backup, self.anchor)
         self.assertTrue(self.frozen(self.path))
         self.assertEqual(self.engine.check(self.request, PEER)['decision'], 'storage_error')
@@ -61,6 +63,7 @@ class FrozenBackupTests(unittest.TestCase):
         self.assertTrue(self.frozen(self.path))
         self.assertEqual(restored.check(self.request, PEER)['decision'], 'rate_limited')
         replay = SQLiteReplay(restored, ttl=120)
+        self.assertFalse(replay.consume(consumed, PEER))
         self.assertTrue(replay.consume(nonce, PEER))
         self.assertFalse(replay.consume(nonce, PEER))
         with self.assertRaises((FileNotFoundError, ValueError)):
