@@ -225,3 +225,6 @@ jobs:
           fi
           npm ci --prefix build/native-downloaded/bindings/node
           node tests/platform/test_native_binding.cjs
+          if [ "$RUNNER_OS" = macOS ]; then
+            python3 tools/native_manual_check.py --artifact "$PWD/build/native-downloaded" --acknowledge-device-collection
+          fi
