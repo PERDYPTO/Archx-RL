@@ -17,7 +17,7 @@ import tempfile
 from contextlib import contextmanager
 
 from replay import REPLAY_MARKER, REPLAY_SCHEMA
-from sqlite_engine import BACKUP_FREEZE_MARKER, EXPECTED_SCHEMA, SQLiteEngine
+from sqlite_engine import BACKUP_FREEZE_MARKER, EXPECTED_SCHEMA, SQLiteEngine, persistent_checks
 
 
 def _parent(path):
@@ -190,7 +190,6 @@ def freeze_and_backup(engine, backup_path, anchor_path):
 
 def restore_frozen(backup_path, anchor_path, destination, secret, settings):
     """Copy an anchored frozen snapshot to a new path; never overwrite a DB."""
-    from sqlite_engine import persistent_checks
     if not isinstance(secret, bytes) or len(secret) < 32:
         raise ValueError('Persistent secret must be at least 32 bytes')
     checks = persistent_checks(secret, settings)
@@ -245,6 +244,8 @@ def resume_frozen(engine, anchor_path):
     """
     if not isinstance(engine, SQLiteEngine):
         raise ValueError('SQLiteEngine required')
+    if persistent_checks(engine.secret, engine.settings) != engine._persistent_checks:
+        raise ValueError('Persistent metadata changed')
     database = _parent(engine.db_path)
     fd = _open_private(database, os.O_RDWR)
     os.close(fd)

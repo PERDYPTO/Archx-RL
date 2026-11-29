@@ -164,6 +164,16 @@ class FrozenBackupTests(unittest.TestCase):
         self.assertEqual(self.engine.check(self.request, PEER)['decision'], 'storage_error')
         with self.assertRaises(FileNotFoundError): resume_frozen(self.engine, self.anchor)
 
+    def test_mutated_engine_settings_do_not_consume_anchor(self):
+        freeze_and_backup(self.engine, self.backup, self.anchor)
+        self.engine.settings['max_requests'] += 1
+        with self.assertRaisesRegex(ValueError, 'metadata changed'):
+            resume_frozen(self.engine, self.anchor)
+        self.assertTrue(self.anchor.exists())
+        self.assertTrue(self.frozen(self.path))
+        self.engine.settings['max_requests'] -= 1
+        resume_frozen(self.engine, self.anchor)
+
     def test_failed_anchor_unlink_does_not_unfreeze(self):
         freeze_and_backup(self.engine, self.backup, self.anchor)
         actual = os.unlink
