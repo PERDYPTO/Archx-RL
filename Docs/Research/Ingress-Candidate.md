@@ -1,6 +1,6 @@
 # Experimental nginx and Unix-socket ingress candidate
 
-This is research towards #19, #25 and #29, **not a supported deployment profile or a recommendation to expose a service**. The private demo is not routed by this candidate. The package's `archx_wsgi.ingress` module is Linux-only, uses the separately installed **Waitress 3.0.2**, and is subject to change. An operator would still need to build a real host application and provide trusted authentication, authorization and a gate. The synthetic test principal is not authentication.
+This records the original research towards #19, #25 and #29, **not a supported deployment profile or a recommendation to expose a service**. A later [bounded ingress component](../Guides/Bounded-Ingress.md) requires distinct UIDs and adds a response cap; the legacy same-UID candidate described below remains experimental. The private demo is not routed by this candidate. The package's `archx_wsgi.ingress` module is Linux-only, uses the separately installed **Waitress 3.0.2**, and is subject to change. An operator would still need to build a real host application and provide trusted authentication, authorization and a gate. The synthetic test principal is not authentication.
 
 ## Design tested
 

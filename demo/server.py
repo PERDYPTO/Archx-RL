@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local Archx explorer and request-policy demonstration; not production middleware."""
 import argparse
+import ipaddress
 import json
 import os
 import threading
@@ -137,9 +138,25 @@ class Handler(BaseHTTPRequestHandler):
                 if limited: return self.json(limited,429 if limited['decision']=='rate_limited' else 503)
             return self.json({'error':str(e),'decision':'invalid','reason':'invalid_request','message':self.server.engine.message('invalid_request')},400)
 
+def _validate_demo_host(host, allow_preview):
+    """Require explicit opt-in for any non-loopback demo listener."""
+    if host == 'localhost':
+        return '127.0.0.1'
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        raise ValueError('Demo host must be localhost or a numeric IPv4 address') from None
+    if address.version != 4:
+        raise ValueError('Demo listener supports IPv4 only')
+    if not address.is_loopback and not allow_preview:
+        raise ValueError('Non-loopback demo binding requires --allow-preview')
+    return str(address)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host',default='127.0.0.1'); parser.add_argument('--port',type=int,default=8000)
+    parser.add_argument('--allow-preview', action='store_true', help='explicitly permit non-loopback demo binding; never use for production')
     parser.add_argument('--max-connections',type=int,default=32,help='maximum concurrent accepted handlers (1-1024)')
     parser.add_argument('--connection-rate',type=float,default=25,help='global admitted connection tokens per second')
     parser.add_argument('--connection-burst',type=int,default=50,help='global connection token burst')
@@ -155,6 +172,8 @@ def main():
     parser.add_argument('--reputation-refresh-seconds',type=int,default=86400)
     parser.add_argument('--turnstile-sitekey'); parser.add_argument('--turnstile-hostname'); parser.add_argument('--turnstile-action')
     args=parser.parse_args()
+    try: args.host = _validate_demo_host(args.host, args.allow_preview)
+    except ValueError as exc: parser.error(str(exc))
     override=json.loads(Path(args.config).read_text()) if args.config else None
     geo=load_geo(json.loads(Path(args.geo).read_text())) if args.geo else []
     secret=os.getenv('ARCHX_DEMO_SECRET','').encode() or None

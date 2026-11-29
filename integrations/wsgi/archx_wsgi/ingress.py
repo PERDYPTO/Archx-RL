@@ -17,6 +17,8 @@ from . import ProtectedApplication
 
 _SAFE_PATH = re.compile(r'/[A-Za-z0-9_./-]+\Z', re.ASCII)
 _SAFE_NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}\Z', re.ASCII)
+_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z", re.ASCII)
+_STATUS = re.compile(r'[1-5][0-9]{2} [\x20-\x7e]{1,120}\Z', re.ASCII)
 
 
 def _path(value):
@@ -131,7 +133,105 @@ def _bounded_dispatcher():
     return BoundedDispatcher()
 
 
-def serve_unix(application, socket_path, *, proxy_uid=None, socket_gid=None):
+class _LimitedResponse:
+    """Cap streamed WSGI bytes and release the wrapped iterable exactly once."""
+    def __init__(self, iterable, charge):
+        self.iterable, self.charge = iterable, charge
+        self.iterator = None
+        self.closed = False
+        self.lock = threading.RLock()
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        with self.lock:
+            if self.closed:
+                raise StopIteration
+            try:
+                if self.iterator is None:
+                    self.iterator = iter(self.iterable)
+                return self.charge(next(self.iterator))
+            except BaseException:
+                self.close()
+                raise
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            close = getattr(self.iterable, 'close', None)
+            if close is not None:
+                close()
+
+
+def _bounded_response(application, limit):
+    """Bound application response bytes/headers without buffering the body.
+
+    An over-limit streaming response is interrupted; bytes already sent and
+    protected operations already started cannot be rolled back. WSGI servers
+    must call close() on response iterables, even on disconnect.
+    """
+    if type(limit) is not int or not 1 <= limit <= 65536:
+        raise ValueError('Invalid response byte limit')
+    def wrapped(environ, start_response):
+        remaining = [limit]
+        guard = threading.Lock()
+        def charge(data):
+            if type(data) is not bytes:
+                raise TypeError('WSGI response chunks must be bytes')
+            with guard:
+                if len(data) > remaining[0]:
+                    raise ValueError('WSGI response byte limit exceeded')
+                remaining[0] -= len(data)
+            return data
+        def bounded_start(status, headers, exc_info=None):
+            if (type(status) is not str or not _STATUS.fullmatch(status) or
+                    type(headers) not in (list, tuple) or len(headers) > 100):
+                raise ValueError('Invalid WSGI response headers')
+            try:
+                encoded = len(status.encode('latin-1'))
+                lengths = []
+                for pair in headers:
+                    if type(pair) not in (list, tuple) or len(pair) != 2:
+                        raise ValueError()
+                    name, value = pair
+                    if (type(name) is not str or not _HEADER_NAME.fullmatch(name) or
+                            type(value) is not str or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+                        raise ValueError()
+                    encoded += len(name.encode('latin-1')) + len(value.encode('latin-1')) + 4
+                    if name.lower() == 'content-length':
+                        lengths.append(value)
+                if (encoded > 16384 or '\r' in status or '\n' in status or
+                        len(lengths) > 1 or any(not v.isascii() or not v.isdecimal() or
+                                                int(v) > limit for v in lengths)):
+                    raise ValueError()
+            except (ValueError, UnicodeError, OverflowError):
+                raise ValueError('Invalid or excessive WSGI response headers') from None
+            write = start_response(status, headers, exc_info)
+            def bounded_write(data):
+                return write(charge(data))
+            return bounded_write
+        response = application(environ, bounded_start)
+        return _LimitedResponse(response, charge)
+    return wrapped
+
+
+def serve_bounded_unix(application, socket_path, *, proxy_uid, socket_gid):
+    """Single-process Linux ingress requiring a distinct trusted proxy UID.
+
+    This supported component does not provide authentication, durable state,
+    cancellation of stuck host code, or an independently supported application.
+    See the deployment guide for the mandatory trust and operational boundary.
+    """
+    if type(proxy_uid) is not int or type(socket_gid) is not int:
+        raise ValueError('Explicit proxy UID and socket group are required')
+    return serve_unix(application, socket_path, proxy_uid=proxy_uid,
+                      socket_gid=socket_gid, _response_limit=65536)
+
+
+def serve_unix(application, socket_path, *, proxy_uid=None, socket_gid=None, _response_limit=None):
     """Run one Waitress process on an exclusively-owned Unix socket.
 
     With both proxy_uid and socket_gid, experimental Linux peer credentials
@@ -191,6 +291,8 @@ def serve_unix(application, socket_path, *, proxy_uid=None, socket_gid=None):
         if version('waitress') != '3.0.2':
             raise ValueError('This prototype requires Waitress 3.0.2')
         from waitress.server import create_server
+        if _response_limit is not None:
+            application = _bounded_response(application, _response_limit)
         dispatcher = _bounded_dispatcher()
         dispatcher.set_thread_count(4)
         # Waitress binds before chmod; use a restrictive umask in this dedicated

@@ -9,3 +9,6 @@ description = "Bounded single-process WSGI decision enforcement integration"
 requires-python = ">=3.9"
 
 license = {file = "LICENSE"}
+
+[project.optional-dependencies]
+bounded-ingress = ["waitress==3.0.2; sys_platform == 'linux'"]

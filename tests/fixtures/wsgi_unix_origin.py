@@ -30,6 +30,12 @@ def evaluate(env, principal):
 
 
 def protected(env, start):
+    # Test fixture only: validate that the actual bounded origin interrupts an
+    # over-limit application response after the synthetic gate allows it.
+    if os.environ.get('ARCHX_TEST_BOUNDED_INGRESS') == '1' and env.get('PATH_INFO') == '/synthetic-large-response':
+        payload = b'x' * 65537
+        start('200 OK', [('Content-Length', str(len(payload)))])
+        return [payload]
     payload = json.dumps({'ok':True}).encode()
     start('200 OK', [('Content-Type','application/json'), ('Content-Length',str(len(payload)))])
     return [payload]
@@ -41,7 +47,14 @@ app = ProtectedApplication(protected, resolve_principal=lambda env:'synthetic-te
     requests_per_second=100, burst=100)
 # Only for synthetic tests. The filesystem, not Waitress's 'localhost' peer
 # string, must restrict which processes can connect to the Unix socket.
-if os.environ.get('ARCHX_TEST_EXPERIMENTAL_INGRESS') == '1':
+if os.environ.get('ARCHX_TEST_BOUNDED_INGRESS') == '1':
+    from archx_wsgi.ingress import serve_bounded_unix
+    uid = os.environ.get('ARCHX_TEST_PROXY_UID')
+    gid = os.environ.get('ARCHX_TEST_SOCKET_GID')
+    serve_bounded_unix(app, os.environ['ARCHX_TEST_SOCKET'],
+                       proxy_uid=None if uid is None else int(uid),
+                       socket_gid=None if gid is None else int(gid))
+elif os.environ.get('ARCHX_TEST_EXPERIMENTAL_INGRESS') == '1':
     from archx_wsgi.ingress import serve_unix
     uid = os.environ.get('ARCHX_TEST_PROXY_UID')
     gid = os.environ.get('ARCHX_TEST_SOCKET_GID')

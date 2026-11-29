@@ -1,4 +1,4 @@
-"""Linux-only real-UID TLS experiment: not a production support claim."""
+"""Real-UID TLS tests for the bounded component; no host-authentication claim."""
 import http.client
 import json
 import os
@@ -66,12 +66,12 @@ class DistinctPeerExperiment(unittest.TestCase):
         shutil.copyfile(NGINX, binary)
         binary.chmod(0o755)
         env = {**os.environ, 'ARCHX_TEST_SOCKET': str(cls.sockpath),
-               'ARCHX_TEST_EXPERIMENTAL_INGRESS': '1',
+               'ARCHX_TEST_BOUNDED_INGRESS': '1',
                'ARCHX_TEST_PROXY_UID': str(cls.proxy_uid),
                'ARCHX_TEST_SOCKET_GID': str(cls.group_gid)}
         cls.log = open(cls.root / 'origin.log', 'wb')
         cls.addClassCleanup(cls.log.close)
-        passed = [f'{key}={env[key]}' for key in ('ARCHX_TEST_SOCKET', 'ARCHX_TEST_EXPERIMENTAL_INGRESS',
+        passed = [f'{key}={env[key]}' for key in ('ARCHX_TEST_SOCKET', 'ARCHX_TEST_BOUNDED_INGRESS',
                                                     'ARCHX_TEST_PROXY_UID', 'ARCHX_TEST_SOCKET_GID')]
         cls.origin_prefix = ([] if cls.group_gid in set(os.getgroups()) | {os.getegid()}
                              else cls.as_uid(cls.origin_uid, cls.group_gid))
@@ -140,12 +140,12 @@ class DistinctPeerExperiment(unittest.TestCase):
     def body(self, seed):
         return json.dumps({'signals': {'machine_id': synthetic_signal('machine_id', seed)}}).encode()
 
-    def https(self, source, headers, seed):
+    def https(self, source, headers, seed, path='/protected'):
         conn = http.client.HTTPSConnection('localhost', self.port, timeout=5,
                  context=ssl.create_default_context(cafile=str(self.ca)), source_address=(source, 0))
         body = self.body(seed)
         try:
-            conn.putrequest('POST', '/protected')
+            conn.putrequest('POST', path)
             conn.putheader('Content-Length', str(len(body)))
             for name, value in headers: conn.putheader(name, value)
             conn.endheaders(body)
@@ -159,7 +159,7 @@ class DistinctPeerExperiment(unittest.TestCase):
             path = root / 'sock'
             for mode, uid in ((0o710, self.origin_uid), (0o700, self.proxy_uid), (0o770, self.proxy_uid)):
                 root.chmod(mode)
-                values = [f'ARCHX_TEST_SOCKET={path}', 'ARCHX_TEST_EXPERIMENTAL_INGRESS=1',
+                values = [f'ARCHX_TEST_SOCKET={path}', 'ARCHX_TEST_BOUNDED_INGRESS=1',
                           f'ARCHX_TEST_PROXY_UID={uid}', f'ARCHX_TEST_SOCKET_GID={self.group_gid}']
                 proc = subprocess.run([*self.origin_prefix, '/usr/bin/env', *values, sys.executable,
                                        str(ROOT / 'tests/fixtures/wsgi_unix_origin.py')],
@@ -178,6 +178,40 @@ class DistinctPeerExperiment(unittest.TestCase):
             self.assertEqual(self.https(source, [], f'peer-base-{i}'), 200)
             self.assertEqual(self.https(source, headers, f'peer-forged-{i}'), 429)
         self.assertEqual(self.https('127.0.0.69', [], 'peer-independent'), 200)
+
+    def test_tls_oversize_response_is_rejected_and_origin_recovers(self):
+        self.assertEqual(self.https('127.0.0.123', [], 'large-response', '/synthetic-large-response'), 500)
+        self.assertEqual(self.https('127.0.0.124', [], 'large-recovery'), 200)
+
+    def test_tls_slow_body_saturation_and_recovery(self):
+        context = ssl.create_default_context(cafile=str(self.ca))
+        held = []
+        try:
+            for index in range(8):
+                raw = socket.create_connection(('127.0.0.1', self.port), timeout=4,
+                                               source_address=(f'127.0.0.{100+index}', 0))
+                tls = context.wrap_socket(raw, server_hostname='localhost')
+                tls.sendall(b'POST /slow HTTP/1.1\\r\\nHost: localhost\\r\\nContent-Length: 100\\r\\n\\r\\n{')
+                held.append(tls)
+            deadline = time.monotonic() + 4
+            while True:
+                status = self.https('127.0.0.120', [], 'saturation-probe')
+                if status == 503:
+                    break
+                if time.monotonic() >= deadline:
+                    self.fail(f'Expected proxy saturation, got {status}')
+                time.sleep(.05)
+        finally:
+            for client in held:
+                client.close()
+        deadline = time.monotonic() + 5
+        while True:
+            status = self.https('127.0.0.121', [], 'recovery-probe')
+            if status == 200:
+                break
+            if time.monotonic() >= deadline:
+                self.fail(f'Proxy did not recover after slow bodies: {status}')
+            time.sleep(.05)
 
     def test_origin_uid_and_other_group_member_are_denied(self):
         script = '''import socket,sys

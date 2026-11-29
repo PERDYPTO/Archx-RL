@@ -95,6 +95,7 @@ python3 tests/test_host_integration.py
 python3 tests/test_wsgi_package.py
 python3 tests/test_wsgi_boundary.py
 python3 tests/test_ingress_dispatcher.py
+python3 tests/test_bounded_ingress.py
 python3 tests/test_survey.py
 python3 tools/attack_lab.py
 python3 tools/benchmark.py

@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
 from bounded_server import BoundedDemoServer
 from engine import Engine, policy
-from server import Handler
+from server import Handler, _validate_demo_host
 from replay import MemoryReplay
 
 
@@ -50,6 +51,31 @@ class BoundaryTests(unittest.TestCase):
             return response.status
         finally:
             con.close()
+
+    def test_demo_preview_requires_explicit_flag_before_binding(self):
+        self.assertEqual(_validate_demo_host('localhost', False), '127.0.0.1')
+        self.assertEqual(_validate_demo_host('127.0.0.1', False), '127.0.0.1')
+        for host in ('0.0.0.0', '192.0.2.1'):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError, '--allow-preview'):
+                _validate_demo_host(host, False)
+            self.assertEqual(_validate_demo_host(host, True), host)
+        for host in ('example.invalid', '::1', ''):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                _validate_demo_host(host, True)
+        script = Path(__file__).resolve().parents[1] / 'demo/server.py'
+        result = subprocess.run([sys.executable, str(script), '--host', '0.0.0.0', '--port', '0'],
+                                capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('--allow-preview', result.stderr)
+        self.assertNotIn('Archx demo on', result.stdout)
+        preview = subprocess.Popen([sys.executable, str(script), '--host', '0.0.0.0', '--port', '0', '--allow-preview'],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired): preview.wait(timeout=1)
+        finally:
+            preview.terminate()
+            stdout, stderr = preview.communicate(timeout=5)
+        self.assertIn('Archx demo on http://0.0.0.0:0', stdout, stderr)
 
     def test_configuration_rejects_invalid_or_unbounded_values(self):
         for settings in ({'max_connections':0}, {'max_connections':1025},
