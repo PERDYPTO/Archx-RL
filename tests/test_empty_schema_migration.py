@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
 from engine import policy
 from empty_schema_migration import migrate_empty_schema
-from sqlite_engine import SQLiteEngine, EXPECTED_SCHEMA, persistent_checks
+from sqlite_engine import SQLiteEngine, EXPECTED_SCHEMA, POLICY_EPOCH_MARKER, persistent_checks
 
 SECRET = b'synthetic-schema-migration-secret-0123'
 SETTINGS = policy()
@@ -71,17 +71,23 @@ class EmptySchemaMigrationTests(unittest.TestCase):
         with self.assertRaises(ValueError): SQLiteEngine(self.path, SETTINGS, SECRET)
         original = self.metadata()
         migrate_empty_schema(self.path, SECRET, SETTINGS, source=2, target=3)
-        self.assertEqual(self.metadata(), persistent_checks(SECRET, SETTINGS))
+        upgraded = self.metadata()
+        first_epoch = upgraded.pop(POLICY_EPOCH_MARKER)
+        self.assertEqual(len(first_epoch), 64)
+        self.assertEqual(upgraded, persistent_checks(SECRET, SETTINGS))
         engine = SQLiteEngine(self.path, SETTINGS, SECRET, clock=lambda: 1000)
         self.assertIsNone(engine.reject_malformed('192.0.2.1'))
         with self.assertRaises(ValueError):
             migrate_empty_schema(self.path, SECRET, SETTINGS, source=3, target=2)
         self.assertTrue(engine.reset_ip_window('192.0.2.1'))
         migrate_empty_schema(self.path, SECRET, SETTINGS, source=3, target=2)
-        self.assertEqual(self.metadata(), original)
+        downgraded = self.metadata()
+        self.assertNotEqual(first_epoch, downgraded.pop(POLICY_EPOCH_MARKER))
+        self.assertEqual(downgraded, original)
         with self.assertRaises(ValueError): SQLiteEngine(self.path, SETTINGS, SECRET)
         migrate_empty_schema(self.path, SECRET, SETTINGS, source=2, target=3)
-        SQLiteEngine(self.path, SETTINGS, SECRET)
+        self.assertEqual(engine.reject_malformed('192.0.2.2')['decision'], 'storage_error')
+        self.assertIsNone(SQLiteEngine(self.path, SETTINGS, SECRET).reject_malformed('192.0.2.2'))
 
     def test_active_and_expired_rows_are_refused_without_mutation(self):
         for table, values in (
@@ -111,6 +117,19 @@ class EmptySchemaMigrationTests(unittest.TestCase):
             con.execute("INSERT INTO meta VALUES ('unknown', 'value')")
         with self.assertRaises(ValueError): migrate_empty_schema(self.path, SECRET, SETTINGS, source=2, target=3)
         self.assertEqual(self.metadata()['schema'], '2')
+
+    def test_generation_failures_do_not_change_schema(self):
+        before = self.metadata()
+        with mock.patch('policy_migration.secrets.token_hex', side_effect=OSError('entropy failure')):
+            with self.assertRaises(OSError):
+                migrate_empty_schema(self.path, SECRET, SETTINGS, source=2, target=3)
+        self.assertEqual(self.metadata(), before)
+        with sqlite3.connect(self.path) as con:
+            con.execute('INSERT INTO meta(name,value) VALUES (?,?)', (POLICY_EPOCH_MARKER, 'invalid'))
+        corrupt = self.metadata()
+        with self.assertRaises(ValueError):
+            migrate_empty_schema(self.path, SECRET, SETTINGS, source=2, target=3)
+        self.assertEqual(self.metadata(), corrupt)
 
     def test_symlink_permissions_and_invalid_directions_rejected(self):
         link = self.path.parent / 'link.sqlite'

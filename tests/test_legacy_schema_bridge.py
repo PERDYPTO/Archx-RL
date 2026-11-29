@@ -70,6 +70,18 @@ if sys.argv[2] == 'yes':
         self.assertEqual(result.returncode, 0, result.stderr.decode())
         self.assertEqual(json.loads(result.stdout)['decision'], 'rate_limited')
 
+    def test_stale_bridge_stays_rejected_after_round_trip(self):
+        self.assertEqual(self.old().returncode, 0)
+        transition(self.path, SECRET, SETTINGS, to_bridge=True)
+        stale = self.bridge()
+        self.assertEqual(stale.check(REQ, '192.0.2.1')['decision'], 'allow')
+        before = self.rows()
+        transition(self.path, SECRET, SETTINGS, to_bridge=False)
+        transition(self.path, SECRET, SETTINGS, to_bridge=True)
+        self.assertEqual(before, self.rows())
+        self.assertEqual(stale.check(REQ, '192.0.2.2')['decision'], 'storage_error')
+        self.assertEqual(self.bridge().check(REQ, '192.0.2.1')['decision'], 'allow')
+
     def test_negative_started_old_writer_is_not_fenced(self):
         script = '''from engine import policy
 from sqlite_engine import SQLiteEngine
@@ -91,6 +103,15 @@ e.reject_malformed('192.0.2.7')
         finally:
             if proc.poll() is None:
                 proc.kill(); proc.communicate(timeout=5)
+
+    def test_entropy_failure_leaves_historical_state_unchanged(self):
+        self.assertEqual(self.old(check=True).returncode, 0)
+        before = self.rows()
+        with patch('policy_migration.secrets.token_hex', side_effect=OSError('entropy failure')):
+            with self.assertRaises(OSError): transition(self.path, SECRET, SETTINGS, to_bridge=True)
+        self.assertEqual(before, self.rows())
+        self.assertEqual(self.old().returncode, 0)
+        with self.assertRaises(ValueError): self.bridge()
 
     def test_invalid_secret_policy_direction_and_unknown_schema_rejected(self):
         self.assertEqual(self.old().returncode, 0)

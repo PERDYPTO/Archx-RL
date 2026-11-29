@@ -13,7 +13,7 @@ import sqlite3
 import stat
 
 from engine import policy
-from sqlite_engine import EXPECTED_SCHEMA, persistent_checks
+from sqlite_engine import EXPECTED_SCHEMA, POLICY_EPOCH_MARKER, persistent_checks, policy_epoch
 
 _HISTORICAL_FIELDS = frozenset(('name', 'required', 'conditional', 'min_matches',
     'window_seconds', 'max_requests', 'max_clock_skew_seconds',
@@ -73,6 +73,10 @@ def migrate_empty_schema(path, secret, settings, *, source, target):
         if objects != expected:
             raise ValueError('Unknown or incomplete schema')
         metadata = dict(con.execute('SELECT name,value FROM meta'))
+        # Historical binaries ignore this marker. It is retained to recognize
+        # repeated transitions, but is not a fence against those binaries.
+        old_epoch = policy_epoch(con)
+        metadata.pop(POLICY_EPOCH_MARKER, None)
         if (set(metadata) != set(before) or any(
                 not isinstance(metadata[k], str) or not hmac.compare_digest(
                     metadata[k].encode('utf-8'), v.encode('ascii')) for k, v in before.items())):
@@ -85,6 +89,8 @@ def migrate_empty_schema(path, secret, settings, *, source, target):
         for name in ('schema', 'policy_check'):
             if con.execute('UPDATE meta SET value=? WHERE name=?', (after[name], name)).rowcount != 1:
                 raise ValueError('Required metadata missing')
+        from policy_migration import _advance_epoch
+        _advance_epoch(con, old_epoch)
         con.commit()
     except BaseException:
         con.rollback()

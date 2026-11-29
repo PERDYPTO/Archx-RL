@@ -19,7 +19,7 @@ from empty_schema_migration import _HISTORICAL_FIELDS
 from engine import policy
 from frozen_backup import _open_private, _parent, _validate
 from signal_validation import SIGNALS
-from sqlite_engine import EXPECTED_SCHEMA, SQLiteEngine, persistent_checks
+from sqlite_engine import EXPECTED_SCHEMA, POLICY_EPOCH_MARKER, SQLiteEngine, persistent_checks, policy_epoch
 
 _LEGACY_VALUE = re.compile(r'[0-9a-f]{64}\Z', re.ASCII)
 _BRIDGE_SCHEMA = '3-legacy-v1'
@@ -69,6 +69,8 @@ def transition(path, secret, settings, *, to_bridge):
         expected = {name: ('table' if sql.startswith('CREATE TABLE ') else 'index', sql)
                     for name, sql in EXPECTED_SCHEMA.items()}
         metadata = dict(con.execute('SELECT name,value FROM meta'))
+        old_epoch = policy_epoch(con)
+        metadata.pop(POLICY_EPOCH_MARKER, None)
         if objects != expected or metadata != before:
             raise ValueError('Schema, secret or policy mismatch')
         if (con.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or
@@ -77,6 +79,8 @@ def transition(path, secret, settings, *, to_bridge):
         for name in ('schema', 'policy_check'):
             if con.execute('UPDATE meta SET value=? WHERE name=?', (after[name], name)).rowcount != 1:
                 raise ValueError('Required metadata missing')
+        from policy_migration import _advance_epoch
+        _advance_epoch(con, old_epoch)
         con.commit()
     except BaseException:
         con.rollback()
