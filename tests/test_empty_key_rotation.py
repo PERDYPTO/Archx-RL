@@ -49,6 +49,15 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(current.cleanup_expired(), {'windows_pending': False, 'observations_pending': False})
         rotate_empty_key(current, OLD)
         with self.assertRaises(ValueError): self.engine(NEW)
+        # Key A→B→A must not revive an engine from before the rotations.
+        self.assertEqual(stale.check(self.request, PEER)['decision'], 'storage_error')
+        with self.assertRaises(ReplayUnavailable): replay.issue(PEER)
+        self.assertEqual(self.engine(OLD).check(self.request, PEER)['decision'], 'allow')
+
+    def test_generation_failure_does_not_rotate_key(self):
+        with patch('policy_migration.secrets.token_hex', side_effect=OSError('entropy failure')):
+            with self.assertRaises(OSError): rotate_empty_key(self.old, NEW)
+        with self.assertRaises(ValueError): self.engine(NEW)
         self.assertEqual(self.engine(OLD).check(self.request, PEER)['decision'], 'allow')
 
     def test_refuses_all_state_even_when_expired_until_explicit_cleanup(self):

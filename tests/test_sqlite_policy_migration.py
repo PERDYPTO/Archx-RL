@@ -1,6 +1,7 @@
 """Narrow offline policy migration for the SQLite prototype, not restore safety."""
 import ipaddress
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -95,6 +96,44 @@ class PolicyMigrationTests(unittest.TestCase):
         self.assertEqual(restored.check(self.request('five'), peer)['decision'], 'allow')
         self.assertEqual(restored.check(self.request('six'), peer)['decision'], 'rate_limited')
 
+    def test_stale_process_rejected_after_roundtrip_and_restart(self):
+        script = r'''
+import sys
+sys.path.insert(0, sys.argv[2])
+from engine import policy
+from sqlite_engine import SQLiteEngine
+from replay import SQLiteReplay, ReplayUnavailable
+secret = b'synthetic-migration-secret-0123456789'
+engine = SQLiteEngine(sys.argv[1], policy(override={'max_requests':5}), secret,
+                      clock=lambda: 1700000000.0)
+replay = SQLiteReplay(engine)
+print('ready', flush=True)
+sys.stdin.readline()
+print(engine.check({'signals': {}}, '192.0.2.80')['decision'], flush=True)
+try:
+    replay.issue('192.0.2.80')
+    print('unexpected-success', flush=True)
+except ReplayUnavailable:
+    print('replay-unavailable', flush=True)
+'''
+        child = subprocess.Popen([sys.executable, '-u', '-c', script, self.path,
+                                  str(Path(__file__).resolve().parents[1] / 'demo')],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), 'ready')
+            target = policy(override={'max_requests': 1})
+            tighten_policy(self.engine, target)
+            switch_policy(self.open(target), self.old_policy, allow_weakening=True)
+            stdout, stderr = child.communicate('go\n', timeout=10)
+            self.assertEqual(child.returncode, 0, stderr)
+            self.assertEqual(stdout.splitlines(), ['storage_error', 'replay-unavailable'])
+            self.assertEqual(self.open(self.old_policy).check(self.request('fresh'), '192.0.2.80')['decision'], 'allow')
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.communicate()
+
     def test_generation_failure_and_corruption_fail_closed(self):
         target = policy(override={'max_requests': 2})
         for bad in ('broken', 'z' * 64, None):
@@ -146,7 +185,7 @@ class PolicyMigrationTests(unittest.TestCase):
         replacement = b'synthetic-replacement-secret-0123456789'
         rotate_empty_key(current, replacement)
         rekeyed = SQLiteEngine(self.path, target, replacement, clock=lambda: NOW)
-        self.assertEqual(rekeyed._policy_epoch, generation)
+        self.assertNotEqual(rekeyed._policy_epoch, generation)
         self.assertEqual(current.check(self.request('old-key'), '192.0.2.1')['decision'], 'storage_error')
         self.assertEqual(rekeyed.check(self.request('new-key'), '192.0.2.1')['decision'], 'allow')
 

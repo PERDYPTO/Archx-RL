@@ -9,10 +9,10 @@ import re
 
 from frozen_backup import _validate
 from replay import REPLAY_MARKER
-from sqlite_engine import SQLiteEngine, persistent_checks
+from sqlite_engine import KEY_VERSION_MARKER, SQLiteEngine, persistent_checks
 
 _VERSION = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z', re.ASCII)
-_VERSION_FIELD = 'pseudonym_key_version_v1'
+_VERSION_FIELD = KEY_VERSION_MARKER
 
 
 def _version(value):
@@ -55,6 +55,8 @@ def adopt_version(engine, version):
         engine._begin_writer(con)
         _validate(con, engine._persistent_checks)
         con.execute('INSERT INTO meta(name,value) VALUES(?,?)', (_VERSION_FIELD, version))
+        from policy_migration import _advance_epoch
+        _advance_epoch(con, engine._policy_epoch)
         _validate(con, _checks(engine.secret, engine.settings, version))
         con.commit()
     except BaseException:
@@ -90,6 +92,8 @@ def rotate_empty_version(engine, new_version, new_secret):
         for name in ('key_check', _VERSION_FIELD):
             if con.execute('UPDATE meta SET value=? WHERE name=?', (next_checks[name], name)).rowcount != 1:
                 raise ValueError('Version metadata missing')
+        from policy_migration import _advance_epoch
+        _advance_epoch(con, engine._policy_epoch)
         _validate(con, next_checks)
         con.commit()
     except BaseException:

@@ -35,6 +35,7 @@ EXPECTED_SCHEMA = {name: sql.replace(' IF NOT EXISTS', '') for name, sql in SCHE
 # binaries lack this check and must be stopped and kept stopped by the operator.
 BACKUP_FREEZE_MARKER = 'archx_backup_freeze_v1'
 POLICY_EPOCH_MARKER = 'archx_policy_epoch_v1'
+KEY_VERSION_MARKER = 'pseudonym_key_version_v1'
 
 
 def policy_epoch(con):
@@ -58,6 +59,11 @@ def persistent_checks(secret, settings):
 
 
 def metadata_matches(con, expected):
+    # Current unversioned code must not silently open or write a store that
+    # has been explicitly adopted into the versioned-key protocol.
+    if KEY_VERSION_MARKER not in expected and con.execute(
+            'SELECT 1 FROM meta WHERE name=?', (KEY_VERSION_MARKER,)).fetchone():
+        return False
     for key, value in expected.items():
         row = con.execute('SELECT value FROM meta WHERE name=?', (key,)).fetchone()
         if (row is None or not isinstance(row[0], str) or

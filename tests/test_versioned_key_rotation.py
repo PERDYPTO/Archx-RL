@@ -47,7 +47,11 @@ class VersionedRotationTests(unittest.TestCase):
         self.assertEqual(original.check(self.request, PEER)['decision'], 'allow')
         rows = self.snapshot()
         adopt_version(original, 'old-1')
+        self.assertEqual(original.check(self.request, PEER)['decision'], 'storage_error')
+        with self.assertRaises(ReplayUnavailable): replay.issue(PEER)
         old = self.open('old-1', OLD)
+        with self.assertRaises(ValueError):
+            SQLiteEngine(self.path, self.settings, OLD, clock=lambda:self.now[0])
         self.assertEqual(rows, self.snapshot())
         with self.assertRaises(ValueError): self.open('wrong', OLD)
         with self.assertRaises(ValueError): self.open('old-1', NEW)
@@ -68,7 +72,23 @@ class VersionedRotationTests(unittest.TestCase):
         self.cleanup(new)
         rotate_empty_version(new, 'old-1', OLD)
         self.assertEqual(new.check(self.request, PEER)['decision'], 'storage_error')
+        self.assertEqual(old.check(self.request, PEER)['decision'], 'storage_error')
+        self.assertEqual(original.check(self.request, PEER)['decision'], 'storage_error')
         self.assertEqual(self.open('old-1', OLD).check(self.request, PEER)['decision'], 'allow')
+
+    def test_generation_failure_rolls_back_adoption_and_rotation(self):
+        original = SQLiteEngine(self.path, self.settings, OLD, clock=lambda:self.now[0])
+        with patch('policy_migration.secrets.token_hex', side_effect=OSError('entropy failure')):
+            with self.assertRaises(OSError): adopt_version(original, 'old-1')
+        self.assertEqual(original._policy_epoch, None)
+        with self.assertRaises(ValueError): self.open('old-1', OLD)
+        adopt_version(original, 'old-1')
+        current = self.open('old-1', OLD)
+        with patch('policy_migration.secrets.token_hex', side_effect=OSError('entropy failure')):
+            with self.assertRaises(OSError): rotate_empty_version(current, 'new-2', NEW)
+        self.open('old-1', OLD)
+        with self.assertRaises(ValueError): self.open('new-2', NEW)
+        self.assertEqual(current.check(self.request, PEER)['decision'], 'allow')
 
     def test_fresh_store_version_and_secret_mismatch_fail_closed(self):
         engine = self.open('old-1', OLD)

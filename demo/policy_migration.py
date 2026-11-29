@@ -27,6 +27,17 @@ def _validated(value):
     return value
 
 
+def _advance_epoch(con, old_epoch):
+    """Invalidate current-code instances in the same maintenance transaction."""
+    epoch = secrets.token_hex(32)
+    if (type(epoch) is not str or len(epoch) != 64 or
+            any(c not in '0123456789abcdef' for c in epoch) or epoch == old_epoch):
+        raise ValueError('Fresh policy generation unavailable')
+    con.execute('INSERT INTO meta(name,value) VALUES(?,?) '
+                'ON CONFLICT(name) DO UPDATE SET value=excluded.value',
+                (POLICY_EPOCH_MARKER, epoch))
+
+
 def tighten_policy(engine, target):
     """Tighten quotas without weakening them or deleting persistent state."""
     return switch_policy(engine, target)
@@ -67,17 +78,11 @@ def switch_policy(engine, target, *, allow_weakening=False):
     con = engine.connect()
     try:
         engine._begin_writer(con)
-        epoch = secrets.token_hex(32)
-        if (type(epoch) is not str or len(epoch) != 64 or
-                any(c not in '0123456789abcdef' for c in epoch) or epoch == engine._policy_epoch):
-            raise ValueError('Fresh policy generation unavailable')
         changed = con.execute("UPDATE meta SET value=? WHERE name='policy_check'",
                               (expected['policy_check'],)).rowcount
         if changed != 1:
             raise ValueError('Policy metadata missing')
-        con.execute('INSERT INTO meta(name,value) VALUES(?,?) '
-                    'ON CONFLICT(name) DO UPDATE SET value=excluded.value',
-                    (POLICY_EPOCH_MARKER, epoch))
+        _advance_epoch(con, engine._policy_epoch)
         con.commit()
     except BaseException:
         con.rollback()

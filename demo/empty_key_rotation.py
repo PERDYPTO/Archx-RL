@@ -55,6 +55,8 @@ def rotate_empty_key(engine, new_secret):
         changed = con.execute("UPDATE meta SET value=? WHERE name='key_check'",
                               (new_checks['key_check'],)).rowcount
         if changed != 1: raise ValueError('Key metadata missing')
+        from policy_migration import _advance_epoch
+        _advance_epoch(con, engine._policy_epoch)
         con.commit()
     except BaseException:
         con.rollback()
