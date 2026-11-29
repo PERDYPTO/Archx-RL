@@ -65,6 +65,20 @@ endif()
 add_test(NAME private_fallback_synthetic COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_private_fallback.py $<TARGET_FILE:archx_private_fallback> ${private_os})
 set_tests_properties(private_fallback_synthetic PROPERTIES TIMEOUT 60)
+add_executable(archx_private_fallback_entropy test_private_fallback_entropy.c ${private_source} ../../src/sha256.c)
+target_include_directories(archx_private_fallback_entropy PRIVATE ../../src)
+if(MSVC)
+  target_compile_options(archx_private_fallback_entropy PRIVATE /W4 /WX)
+  target_link_libraries(archx_private_fallback_entropy PRIVATE advapi32)
+else()
+  target_compile_options(archx_private_fallback_entropy PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  target_compile_definitions(archx_private_fallback_entropy PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE)
+  if(APPLE)
+    target_compile_definitions(archx_private_fallback_entropy PRIVATE _DARWIN_C_SOURCE)
+  endif()
+endif()
+add_test(NAME private_fallback_entropy_fault COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_private_fallback_entropy.py $<TARGET_FILE:archx_private_fallback_entropy>)
 
 # One common collector/fallback contract test per actual adapter. Native
 # limited builds deliberately report unsupported and have no persistence.
