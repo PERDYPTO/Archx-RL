@@ -128,31 +128,6 @@ jobs:
             bindings/node/
             !bindings/node/node_modules/
           if-no-files-found: error
-      - name: Download uploaded native artifact
-        if: github.event_name == 'push'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: archx-native-${{ matrix.os }}-${{ matrix.arch }}
-          path: build/native-downloaded
-      - name: Load downloaded native CLI and library
-        if: github.event_name == 'push'
-        shell: bash
-        run: |
-          set -eu
-          test -f build/native-downloaded/bindings/python/archx_native/__init__.py
-          test -f build/native-downloaded/bindings/node/package.json
-          if [ "$RUNNER_OS" = Windows ]; then
-            export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx.dll")"
-            export ARCHX_NATIVE_OS=windows
-            python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe.exe")" windows
-            python tests/platform/test_native_binding.py
-          else
-            chmod +x build/native-downloaded/build/native-relocated/bin/archx-probe
-            export ARCHX_NATIVE_LIB="$PWD/build/native-downloaded/build/native-relocated/lib/libarchx.dylib"
-            export ARCHX_NATIVE_OS=macos
-            python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
-            python3 tests/platform/test_native_binding.py
-          fi
       - name: Test private fallback as a temporary standard user
         if: github.event_name == 'push' && runner.os == 'Windows' && runner.environment == 'github-hosted'
         shell: pwsh
@@ -189,3 +164,49 @@ jobs:
           build/native-survey/native_permission_survey > "$raw"
           result="$(python3 tools/permission_survey/validate_native.py macos "$raw")"
           echo "::notice title=Native availability::$result"
+
+  downloaded-artifact:
+    name: Downloaded artifact ${{ matrix.os }}
+    if: github.event_name == 'push'
+    needs: conformance
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: X64
+          - os: macos-15
+            arch: ARM64
+          - os: macos-15-intel
+            arch: X64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download uploaded native artifact
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: archx-native-${{ matrix.os }}-${{ matrix.arch }}
+          path: build/native-downloaded
+      - name: Load downloaded native CLI and library
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -eu
+          test -f build/native-downloaded/bindings/python/archx_native/__init__.py
+          test -f build/native-downloaded/bindings/node/package.json
+          if [ "$RUNNER_OS" = Windows ]; then
+            export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx.dll")"
+            export ARCHX_NATIVE_OS=windows
+            python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe.exe")" windows
+            python tests/platform/test_native_binding.py
+          else
+            chmod +x build/native-downloaded/build/native-relocated/bin/archx-probe
+            export ARCHX_NATIVE_LIB="$PWD/build/native-downloaded/build/native-relocated/lib/libarchx.dylib"
+            export ARCHX_NATIVE_OS=macos
+            python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
+            python3 tests/platform/test_native_binding.py
+          fi
