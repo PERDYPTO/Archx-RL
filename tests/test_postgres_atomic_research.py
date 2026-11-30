@@ -11,6 +11,7 @@ import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import postgres_atomic_research as experiment
@@ -203,6 +204,55 @@ class PostgreSQLTests(unittest.TestCase):
         self.assertEqual(experiment.admit(self.connect, self.domain, h('corrupt'), peer, live,
                                           {h('ip'): 2}, 120, 120), 'unavailable')
         self.assertEqual(self.read_state()['nonces'][live]['expires'], 'bad')
+
+    def test_oversized_state_is_not_fetched_or_committed(self):
+        peer, nonce = h('peer'), h('nonce')
+        self.assertEqual(experiment.issue(self.connect, self.domain, peer, nonce, 120), 'issued')
+        with self.connect() as con:
+            size = con.execute('SELECT octet_length(payload::text) FROM archx_research_state WHERE domain=%s',
+                               (self.domain,)).fetchone()[0]
+        with patch.object(experiment, 'MAX_PAYLOAD_BYTES', size + 10):
+            self.assertEqual(experiment.issue(self.connect, self.domain, peer, h('extra'), 120), 'unavailable')
+        self.assertNotIn(h('extra'), self.read_state()['nonces'])
+        with self.connect() as con:
+            con.execute("UPDATE archx_research_state SET payload = payload || jsonb_build_object('oversized', %s::text) WHERE domain=%s",
+                        ('x' * (experiment.MAX_PAYLOAD_BYTES + 1), self.domain))
+        queries = []
+        factory = self.connect
+        class Observe:
+            def __enter__(self):
+                self.con = factory()
+                self.con.__enter__()
+                return self
+            def execute(self, sql, *args):
+                queries.append(sql)
+                return self.con.execute(sql, *args)
+            def __exit__(self, *args): return self.con.__exit__(*args)
+        self.assertEqual(experiment.issue(Observe, self.domain, peer, h('extra'), 120), 'unavailable')
+        self.assertFalse(any(sql.startswith('SELECT payload FROM ') for sql in queries))
+        self.assertIn(nonce, self.read_state()['nonces'])
+
+    def test_backward_clock_sample_fails_closed_without_erasing_state(self):
+        peer, nonce = h('peer'), h('nonce')
+        self.assertEqual(experiment.issue(self.connect, self.domain, peer, nonce, 120), 'issued')
+        original = self.read_state()['last_time']
+        with self.connect() as con:
+            from psycopg.types.json import Jsonb
+            # A stored future sample simulates a clock moving backwards. It is
+            # synthetic state in an isolated fixture, not a real host clock edit.
+            con.execute('UPDATE archx_research_state SET payload=jsonb_set(payload, %s, %s) WHERE domain=%s',
+                        (['last_time'], Jsonb(original + 3600), self.domain))
+        args = (self.domain, h('op'), peer, nonce, {h('ip'): 2}, 120, 120)
+        self.assertEqual(experiment.admit(self.connect, *args), 'unavailable')
+        self.assertIn(nonce, self.read_state()['nonces'])
+        self.assertEqual(len(self.read_state()['windows']), 0)
+        with self.connect() as con:
+            from psycopg.types.json import Jsonb
+            con.execute('UPDATE archx_research_state SET payload=jsonb_set(payload, %s, %s) WHERE domain=%s',
+                        (['last_time'], Jsonb(original), self.domain))
+        self.assertEqual(experiment.admit(self.connect, *args), 'allowed')
+        self.assertEqual(experiment.admit(self.connect, self.domain, h('other'), peer, nonce,
+                                          {h('ip'): 2}, 120, 120), 'invalid_nonce')
 
     def test_locked_or_unreachable_database_fails_closed_then_recovers(self):
         peer, nonce = h('peer'), h('nonce')

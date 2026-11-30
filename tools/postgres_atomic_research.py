@@ -15,6 +15,7 @@ MAX_WINDOWS = 128
 MAX_NONCES = 128
 MAX_RECEIPTS = 256
 MAX_BUCKETS = 8
+MAX_PAYLOAD_BYTES = 262144
 
 
 def _digest(value):
@@ -45,25 +46,34 @@ def _run(connect, domain, callback):
             con.execute("SET LOCAL statement_timeout = '3s'")
             con.execute("INSERT INTO archx_research_state(domain, payload) "
                         "VALUES (%s, %s::jsonb) ON CONFLICT (domain) DO NOTHING",
-                        (domain, '{"version":1,"windows":{},"nonces":{},"receipts":{}}'))
-            row = con.execute('SELECT payload FROM archx_research_state WHERE domain=%s FOR UPDATE',
-                              (domain,)).fetchone()
-            if row is None: raise ValueError('missing state')
+                        (domain, '{"version":2,"last_time":null,"windows":{},"nonces":{},"receipts":{}}'))
+            row = con.execute('SELECT octet_length(payload::text) FROM archx_research_state '
+                              'WHERE domain=%s FOR UPDATE', (domain,)).fetchone()
+            if row is None or type(row[0]) is not int or not 1 <= row[0] <= MAX_PAYLOAD_BYTES:
+                raise ValueError('missing or oversized state')
+            # The row is locked before checking the size and reading the JSON;
+            # no concurrent cooperating writer can change it between queries.
+            state = con.execute('SELECT payload FROM archx_research_state WHERE domain=%s',
+                                (domain,)).fetchone()[0]
             # Sample time only after acquiring the row lock; waiting can expire
             # a challenge or fixed window. The database clock remains untrusted.
             now = float(con.execute('SELECT extract(epoch from clock_timestamp())').fetchone()[0])
-            state = row[0]
-            if (type(state) is not dict or set(state) != {'version', 'windows', 'nonces', 'receipts'} or
-                    type(state['version']) is not int or state['version'] != 1 or
+            if (type(state) is not dict or set(state) != {'version', 'last_time', 'windows', 'nonces', 'receipts'} or
+                    type(state['version']) is not int or state['version'] != 2 or
                     any(type(state[name]) is not dict for name in ('windows', 'nonces', 'receipts'))):
                 raise ValueError('invalid state')
-            # Bound entry counts after loading; this does not bound the size of
-            # a malicious database payload before decoding. The research fixture
-            # trusts the database and is not a production security boundary.
+            # Entry counts are validated independently of the byte limit. The
+            # server still converts JSON to text for the size check, and the
+            # database remains trusted, not a production security boundary.
             if (len(state['windows']) > MAX_WINDOWS or len(state['nonces']) > MAX_NONCES or
                     len(state['receipts']) > MAX_RECEIPTS):
                 raise ValueError('oversized state')
-            if not math.isfinite(now): raise ValueError('invalid clock')
+            if not math.isfinite(now) or now <= 0: raise ValueError('invalid clock')
+            last = state['last_time']
+            if last is not None:
+                if type(last) not in (int, float) or not math.isfinite(last) or last <= 0 or now < last:
+                    raise ValueError('clock moved backwards or state is invalid')
+            state['last_time'] = now
             for name in ('windows', 'nonces', 'receipts'):
                 for key, value in state[name].items():
                     _digest(key)
@@ -85,8 +95,12 @@ def _run(connect, domain, callback):
                         _digest(value['fingerprint'])
                 state[name] = {key: value for key, value in state[name].items() if value['expires'] > now}
             result = callback(state, now)
-            con.execute('UPDATE archx_research_state SET payload=%s::jsonb WHERE domain=%s',
-                        (json.dumps(state, sort_keys=True, separators=(',', ':')), domain))
+            encoded = json.dumps(state, sort_keys=True, separators=(',', ':'))
+            if len(encoded.encode('utf-8')) > MAX_PAYLOAD_BYTES: raise ValueError('oversized updated state')
+            written = con.execute('UPDATE archx_research_state SET payload=%s::jsonb WHERE domain=%s '
+                                  'RETURNING octet_length(payload::text)', (encoded, domain)).fetchone()
+            if written is None or written[0] > MAX_PAYLOAD_BYTES:
+                raise ValueError('updated state exceeds database byte limit')
         return result
     except Exception:
         return 'unavailable'
