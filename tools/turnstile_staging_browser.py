@@ -28,6 +28,63 @@ _FAILURE_STAGES = frozenset(('configuration-credentials', 'configuration-hostnam
 _SCENARIOS = ('provider_success', 'provider_invalid_token', 'provider_hostname_mismatch',
               'provider_action_mismatch', 'provider_invalid_secret', 'simulated_timeout',
               'simulated_upstream_failure')
+_WIDGET_DETAILS = frozenset(('invalid-sitekey', 'hostname-not-authorized', 'challenge-timeout',
+    'interaction-timeout', 'clock-or-cache', 'iframe-load', 'region-mismatch', 'widget-disabled',
+    'challenge-failed', 'widget-error-other', 'expired', 'interaction-required-timeout',
+    'instrumentation-unavailable', 'unknown'))
+_NETWORK_FLAGS = ('provider-request', 'provider-request-failed', 'provider-http-4xx',
+                  'provider-http-5xx', 'other-request-blocked')
+
+# Instrument only the callback passed to the existing public widget API. Never
+# return provider error text: map known codes into fixed categories in-browser.
+# This is diagnostic observation, not a CAPTCHA bypass or a change to the page.
+_ISSUE_SCRIPT = r'''async ([site, action]) => {
+  const provider = window.turnstile;
+  const original = provider.render;
+  let detail = 'unknown';
+  const classify = code => {
+    if (typeof code !== 'string' && typeof code !== 'number') return 'widget-error-other';
+    const c = String(code);
+    if (['110100','110110','400020'].includes(c)) return 'invalid-sitekey';
+    if (c === '110200') return 'hostname-not-authorized';
+    if (c === '110600') return 'challenge-timeout';
+    if (c === '110620') return 'interaction-timeout';
+    if (c === '200100') return 'clock-or-cache';
+    if (c === '200500') return 'iframe-load';
+    if (c === '400021') return 'region-mismatch';
+    if (c === '400070') return 'widget-disabled';
+    if (/^(300|600)[0-9]{3}$/.test(c)) return 'challenge-failed';
+    return 'widget-error-other';
+  };
+  const wrapped = function(container, options) {
+    const copy = {...options};
+    for (const [name, fixed] of [['expired-callback','expired'],
+                                 ['timeout-callback','interaction-required-timeout']]) {
+      const callback = options[name];
+      copy[name] = function(...args) {
+        detail = fixed;
+        return typeof callback === 'function' ? callback.apply(this, args) : undefined;
+      };
+    }
+    const callback = options['error-callback'];
+    copy['error-callback'] = function(code, ...args) {
+      detail = classify(code);
+      return typeof callback === 'function' ? callback.call(this, code, ...args) : undefined;
+    };
+    return original.call(this, container, copy);
+  };
+  let installed = false;
+  try { provider.render = wrapped; installed = provider.render === wrapped; } catch (_) {}
+  if (!installed) detail = 'instrumentation-unavailable';
+  try {
+    const token = await window.archxStage.issue(site, action);
+    return {status: 'ok', token};
+  } catch (_) {
+    return {status: 'failed', detail};
+  } finally {
+    if (installed) { try { provider.render = original; } catch (_) {} }
+  }
+}'''
 
 
 class ProbeFailure(ValueError):
@@ -103,6 +160,16 @@ def browser_environment():
 
 
 def acquire_tokens(values):
+    flags = dict.fromkeys(_NETWORK_FLAGS, False)
+    try:
+        return _acquire_tokens(values, flags)
+    except ProbeFailure as exc:
+        # Only fixed booleans are retained; no URLs, response bodies or errors.
+        exc.network_flags = tuple(flags[name] for name in _NETWORK_FLAGS)
+        raise
+
+
+def _acquire_tokens(values, flags):
     host = validate_config(values)
     chrome = os.environ.get('ARCHX_TEST_CHROME') or None
     with failure_stage('browser-startup'), browser_environment() as safe_env:
@@ -116,10 +183,26 @@ def acquire_tokens(values):
                 try:
                     with failure_stage('browser-setup'):
                         page = context.new_page()
+                        def provider_url(url):
+                            try: return urlsplit(url).hostname in _PROVIDER_HOSTS
+                            except (ValueError, TypeError): return False
                         def route_only_staging_and_provider(route):
-                            if allowed_browser_request(route.request.url, host): route.continue_()
-                            else: route.abort()
+                            url = route.request.url
+                            if allowed_browser_request(url, host):
+                                if provider_url(url): flags['provider-request'] = True
+                                route.continue_()
+                            else:
+                                flags['other-request-blocked'] = True
+                                route.abort()
+                        def request_failed(request):
+                            if provider_url(request.url): flags['provider-request-failed'] = True
+                        def response_seen(response):
+                            if provider_url(response.url):
+                                if 400 <= response.status < 500: flags['provider-http-4xx'] = True
+                                if 500 <= response.status < 600: flags['provider-http-5xx'] = True
                         page.route('**/*', route_only_staging_and_provider)
+                        page.on('requestfailed', request_failed)
+                        page.on('response', response_seen)
                     with failure_stage('page-load'):
                         response = page.goto(values['URL'], wait_until='domcontentloaded', timeout=60000)
                     with failure_stage('page-response'):
@@ -131,8 +214,22 @@ def acquire_tokens(values):
                                                "typeof window.archxStage.issue === 'function' && "
                                                "typeof window.turnstile === 'object'", timeout=60000)
                     with failure_stage('widget-token'):
-                        result = [page.evaluate('([site, action]) => window.archxStage.issue(site, action)',
-                                                [values['SITEKEY'], values['ACTION']]) for _ in range(4)]
+                        result = []
+                        for index in range(1, 5):
+                            observed = page.evaluate(_ISSUE_SCRIPT, [values['SITEKEY'], values['ACTION']])
+                            if type(observed) is not dict or observed.get('status') != 'ok':
+                                error = ProbeFailure('widget-token')
+                                detail = observed.get('detail') if type(observed) is dict else None
+                                error.widget_detail = detail if type(detail) is str and detail in _WIDGET_DETAILS else 'unknown'
+                                error.widget_attempt = index
+                                raise error
+                            token = observed.get('token')
+                            if type(token) is not str or not 1 <= len(token) <= 2048:
+                                error = ProbeFailure('widget-token')
+                                error.widget_detail = 'unknown'
+                                error.widget_attempt = index
+                                raise error
+                            result.append(token)
                 finally:
                     context.close()
             finally:
@@ -172,6 +269,17 @@ def main():
     except ProbeFailure as exc:
         stage = exc.args[0] if len(exc.args) == 1 and type(exc.args[0]) is str and exc.args[0] in _FAILURE_STAGES else None
         print('Staging probe failed at stage: ' + (stage or 'unknown'), file=sys.stderr)
+        detail = getattr(exc, 'widget_detail', None)
+        attempt = getattr(exc, 'widget_attempt', None)
+        if stage == 'widget-token' and type(detail) is str and detail in _WIDGET_DETAILS:
+            print('Widget failure category: ' + detail, file=sys.stderr)
+        if stage == 'widget-token' and type(attempt) is int and 1 <= attempt <= 4:
+            print('Widget token attempt: ' + str(attempt) + ' of 4', file=sys.stderr)
+        flags = getattr(exc, 'network_flags', None)
+        if (type(flags) is tuple and len(flags) == len(_NETWORK_FLAGS) and
+                all(type(value) is bool for value in flags)):
+            for name, value in zip(_NETWORK_FLAGS, flags):
+                print(name + ': ' + ('yes' if value else 'no'), file=sys.stderr)
         return 2
     except Exception:
         # Exceptions from browsers, URLs, HTTP clients and providers may embed

@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -106,6 +107,29 @@ class BrowserStagingTests(unittest.TestCase):
         self.assertNotIn('private-secret-marker', out.getvalue() + err.getvalue())
         self.assertIn('provider-scenarios', err.getvalue())
 
+    def test_widget_diagnostics_only_print_allowlisted_values(self):
+        env = {'ARCHX_STAGING_ENABLE': '1', **{'ARCHX_STAGING_' + key: value for key, value in VALUES.items()}}
+        failure = browser.ProbeFailure('widget-token')
+        failure.widget_detail = 'challenge-failed'
+        failure.widget_attempt = 2
+        failure.network_flags = (True, False, True, False, True)
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, env, clear=True), patch.object(browser, 'execute', side_effect=failure), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(browser.main(), 2)
+        self.assertIn('Widget failure category: challenge-failed', err.getvalue())
+        self.assertIn('Widget token attempt: 2 of 4', err.getvalue())
+        self.assertIn('provider-http-4xx: yes', err.getvalue())
+        failure.widget_detail = 'private-secret-marker'
+        failure.widget_attempt = 'private-secret-marker'
+        failure.network_flags = ('private-secret-marker',) * len(browser._NETWORK_FLAGS)
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, env, clear=True), patch.object(browser, 'execute', side_effect=failure), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(browser.main(), 2)
+        self.assertNotIn('private-secret-marker', out.getvalue() + err.getvalue())
+        self.assertNotIn('provider-http-4xx', err.getvalue())
+
     def test_configuration_failures_have_safe_specific_categories(self):
         samples = (({'SITEKEY': ''}, 'configuration-credentials'),
                    ({'HOSTNAME': '127.0.0.1'}, 'configuration-hostname'),
@@ -184,6 +208,18 @@ class BrowserStagingTests(unittest.TestCase):
             current_js_url = 'https://staging.example.invalid/stage.js'
             self.assertEqual(browser.acquire_tokens({**VALUES, 'URL': current_url}),
                              ['synthetic-token-1', 'synthetic-token-2', 'synthetic-token-3', 'synthetic-token-4'])
+            for code, expected in (('600010', 'challenge-failed'), ('110200', 'hostname-not-authorized'),
+                                   ('private-secret-marker', 'widget-error-other')):
+                widget = ("window.turnstile = { render: (_, o) => { "
+                          "setTimeout(() => o['error-callback'](%s), 0); return 7; }, remove: () => {} };" %
+                          json.dumps(code)).encode()
+                with self.subTest(expected=expected), self.assertRaises(browser.ProbeFailure) as raised:
+                    browser.acquire_tokens({**VALUES, 'URL': current_url})
+                self.assertEqual(raised.exception.args, ('widget-token',))
+                self.assertEqual(raised.exception.widget_attempt, 1)
+                self.assertEqual(raised.exception.widget_detail, expected)
+                self.assertEqual(len(raised.exception.network_flags), len(browser._NETWORK_FLAGS))
+                self.assertTrue(all(type(v) is bool for v in raised.exception.network_flags))
 
     def test_fixture_widget_callbacks_without_real_provider(self):
         script = r'''
