@@ -13,7 +13,7 @@ jobs:
     if: >-
       github.repository == 'archnemix/Archx-RL' &&
       github.ref == 'refs/heads/arena/328e63a8-archx-rl' &&
-      github.event.head_commit.message == 'Record Turnstile staging evidence and close issue 26'
+      startsWith(github.event.head_commit.message, 'Record Turnstile staging evidence and close issue 26')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
