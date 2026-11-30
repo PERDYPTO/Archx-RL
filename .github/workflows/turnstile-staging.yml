@@ -4,9 +4,6 @@ name: Turnstile staging (manual approval)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - arena/328e63a8-archx-rl
 
 permissions:
   contents: read
@@ -18,10 +15,8 @@ concurrency:
 jobs:
   staging:
     if: >-
-      (github.event_name == 'workflow_dispatch' &&
-       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/328e63a8-archx-rl')) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/arena/328e63a8-archx-rl' &&
-       vars.ARCHX_STAGING_PUSH_RUN == '1')
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/328e63a8-archx-rl')
     runs-on: ubuntu-latest
     environment: turnstile-staging
     timeout-minutes: 12
