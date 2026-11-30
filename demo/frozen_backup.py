@@ -94,6 +94,10 @@ def _validate(con, checks, freeze=None):
     if (con.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or
             con.execute('PRAGMA foreign_key_check').fetchone() is not None):
         raise ValueError('Database integrity check failed')
+    _validate_numeric_rows(con, replay is not None)
+
+
+def _validate_numeric_rows(con, has_replay):
     # SQLite's flexible typing permits text and infinity in REAL columns and
     # non-positive or non-integer counts, even when the schema is unchanged.
     # Maintenance must not bless such rows or silently reset enforcement.
@@ -104,7 +108,7 @@ def _validate(con, checks, freeze=None):
         ") OR typeof(count) != 'integer' OR count <= 0 LIMIT 1",
         'SELECT 1 FROM observations WHERE NOT (' + finite.format('expires') + ') LIMIT 1',
     ]
-    if replay is not None:
+    if has_replay:
         checks_sql.append('SELECT 1 FROM replay_challenges_v1 WHERE NOT (' +
                           finite.format('expires') + ') LIMIT 1')
     if any(con.execute(query).fetchone() is not None for query in checks_sql):

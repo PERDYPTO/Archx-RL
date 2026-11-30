@@ -70,6 +70,28 @@ if sys.argv[2] == 'yes':
         self.assertEqual(result.returncode, 0, result.stderr.decode())
         self.assertEqual(json.loads(result.stdout)['decision'], 'rate_limited')
 
+    def test_malformed_numeric_state_refuses_both_transition_directions(self):
+        for to_bridge, table, column, value in (
+                (True, 'windows', 'count', 0),
+                (True, 'windows', 'start', float('inf')),
+                (False, 'windows', 'count', 1.5),
+                (False, 'observations', 'expires', 'invalid')):
+            with self.subTest(to_bridge=to_bridge, table=table, column=column):
+                self.path = Path(self.tmp.name) / f'case-{to_bridge}-{table}-{column}'
+                result = self.old(check=True)
+                self.assertEqual(result.returncode, 0, result.stderr.decode())
+                if not to_bridge:
+                    transition(self.path, SECRET, SETTINGS, to_bridge=True)
+                with sqlite3.connect(self.path) as con:
+                    con.execute(f'UPDATE {table} SET {column}=?', (value,))
+                    metadata = tuple(con.execute('SELECT name,value FROM meta ORDER BY name'))
+                before = self.rows()
+                with self.assertRaisesRegex(ValueError, 'Invalid persistent numeric state'):
+                    transition(self.path, SECRET, SETTINGS, to_bridge=to_bridge)
+                self.assertEqual(self.rows(), before)
+                with sqlite3.connect(self.path) as con:
+                    self.assertEqual(tuple(con.execute('SELECT name,value FROM meta ORDER BY name')), metadata)
+
     def test_stale_bridge_stays_rejected_after_round_trip(self):
         self.assertEqual(self.old().returncode, 0)
         transition(self.path, SECRET, SETTINGS, to_bridge=True)

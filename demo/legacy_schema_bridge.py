@@ -17,7 +17,7 @@ import sqlite3
 
 from empty_schema_migration import _HISTORICAL_FIELDS
 from engine import policy
-from frozen_backup import _open_private, _parent, _validate
+from frozen_backup import _open_private, _parent, _validate, _validate_numeric_rows
 from signal_validation import SIGNALS
 from sqlite_engine import EXPECTED_SCHEMA, POLICY_EPOCH_MARKER, SQLiteEngine, persistent_checks, policy_epoch
 
@@ -76,6 +76,7 @@ def transition(path, secret, settings, *, to_bridge):
         if (con.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or
                 con.execute('PRAGMA foreign_key_check').fetchone() is not None):
             raise ValueError('Database integrity check failed')
+        _validate_numeric_rows(con, has_replay=False)
         for name in ('schema', 'policy_check'):
             if con.execute('UPDATE meta SET value=? WHERE name=?', (after[name], name)).rowcount != 1:
                 raise ValueError('Required metadata missing')
