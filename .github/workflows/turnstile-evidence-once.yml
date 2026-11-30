@@ -1,0 +1,26 @@
+name: Record Turnstile staging evidence (one time)
+
+on:
+  push:
+    branches:
+      - arena/328e63a8-archx-rl
+
+permissions:
+  issues: write
+
+jobs:
+  record:
+    if: >-
+      github.repository == 'archnemix/Archx-RL' &&
+      github.ref == 'refs/heads/arena/328e63a8-archx-rl' &&
+      github.event.head_commit.message == 'Record Turnstile staging evidence and close issue 26'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Record scoped evidence and close issue 26
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh issue comment 26 --repo archnemix/Archx-RL --body 'Staging evidence (operator-reported, not independently observed): the human-operated probe at 69f2ea6 reported pass for provider success, invalid token, hostname mismatch, action mismatch, and the locally simulated timeout and upstream-failure scenarios. Its invalid-secret scenario failed. A subsequent standalone provider diagnostic reported HTTP 400 and invalid-input-secret; 6e68c8d fixes observation of bounded HTTP 400 bodies without changing the adapter fail-closed behavior. The operator then reported provider_invalid_secret: pass using a fresh token and the updated adapter/observer in the single-scenario check. These were separate runs, not a single all-green full run; local loopback timeout and upstream failure do not establish a real Cloudflare outage. Deterministic fake tests are retained. At 6e68c8d, Linux regression 46469121400, synthetic coverage 46469121263, and native binding matrix 46469121181 passed. Output was restricted to fixed scenario results and allowlisted diagnostic fields; ordinary endpoint, OS, browser and provider telemetry still exist, and complete secrecy cannot be guaranteed. The automated browser staging workflow is manual-only and production challenge solving by automation remains unsupported.'
+          gh issue close 26 --repo archnemix/Archx-RL --reason completed
