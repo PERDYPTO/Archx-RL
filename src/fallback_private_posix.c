@@ -34,6 +34,20 @@ extern int ax_private_test_open_lock(int dir, int flags, mode_t mode);
 #define AX_OPEN_LOCK(dir, flags, mode) openat((dir), "lock", (flags), (mode))
 #endif
 
+/* Best-effort clearing of this function's own transient copies. This does not
+ * erase caller buffers, filesystem caches, compiler-generated copies or swap. */
+static void clear_sensitive(void *buffer, size_t length) {
+  volatile unsigned char *bytes = (volatile unsigned char *)buffer;
+#ifdef AX_PRIVATE_TEST_CLEAR
+  size_t original_length = length;
+  extern void ax_private_test_after_clear(const void *, size_t);
+#endif
+  while (length--) *bytes++ = 0;
+#ifdef AX_PRIVATE_TEST_CLEAR
+  ax_private_test_after_clear(buffer, original_length);
+#endif
+}
+
 static int no_extended_acl(int fd) {
 #ifdef __APPLE__
   /* Only the researched local APFS case is eligible; fail closed if ACL
@@ -122,9 +136,12 @@ int ax_private_fallback_id(char *out, size_t out_len) {
   if (fd < 0 && errno == ENOENT) {
     unsigned char raw[32];
     AX_STAGE(90);
-    if (ax_platform_random(raw, sizeof raw) != 0) goto done;
+    if (ax_platform_random(raw, sizeof raw) != 0) {
+      clear_sensitive(raw, sizeof raw);
+      goto done;
+    }
     ax_hex_encode(raw, sizeof raw, hex);
-    memset(raw, 0, sizeof raw);
+    clear_sensitive(raw, sizeof raw);
     AX_STAGE(110);
     fd = openat(dir, "device_id", O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != getuid() ||
@@ -169,5 +186,6 @@ done:
   if (lockfd >= 0 && close(lockfd) != 0) { if (result == 0) AX_STAGE(190); result = -1; }
   if (close(dir) != 0) { if (result == 0) AX_STAGE(210); result = -1; }
   if (result == 0) memcpy(out, hex, sizeof hex);
+  clear_sensitive(hex, sizeof hex);
   return result;
 }

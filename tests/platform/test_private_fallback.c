@@ -4,6 +4,13 @@
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+static int wiped_hex, wipe_failed;
+void ax_private_test_after_clear(const void *buffer, size_t length) {
+  const unsigned char *bytes = (const unsigned char *)buffer;
+  for (size_t i = 0; i < length; ++i) if (bytes[i]) wipe_failed = 1;
+  if (length == 65) wiped_hex++;
+}
 #endif
 int main(int argc, char **argv) {
 #ifdef _WIN32
@@ -40,5 +47,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (strlen(value) != 64) return 4;
+#ifndef _WIN32
+  if (wipe_failed || wiped_hex != 1) return 7;
+#endif
   return puts(value) < 0 ? 5 : 0;
 }
