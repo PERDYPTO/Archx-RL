@@ -23,7 +23,7 @@ done
 # shellcheck disable=SC2086
 gcc $flags -shared -fPIC -O0 $sources -lm -lpthread -o "$work/libarchx_synthetic.so"
 export COVERAGE_FILE="$work/python.coverage"
-for test in tests/test_limiter_model.py tests/test_sqlite_engine.py tests/test_empty_key_rotation.py \
+for test in tests/test_limiter_model.py tests/test_replay_model.py tests/test_sqlite_engine.py tests/test_empty_key_rotation.py \
             tests/test_sqlite_snapshot.py tests/test_security.py tests/test_transport_key_rotation.py; do
   python3 -m coverage run --branch --append --source=demo "$test"
 done

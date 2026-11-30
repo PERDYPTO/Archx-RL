@@ -97,6 +97,7 @@ python3 tests/test_native_manual_check.py
 python3 tests/test_transport_key_rotation.py
 python3 tests/test_browser.py
 python3 tests/test_replay.py
+python3 tests/test_replay_model.py
 python3 tests/test_replay_clock_faults.py
 python3 tests/test_replay_rng_faults.py
 python3 tests/test_proxy.py
