@@ -76,6 +76,43 @@ class BrowserStagingTests(unittest.TestCase):
         for secret in (*VALUES.values(), *TOKENS):
             self.assertNotIn(secret, out.getvalue() + err.getvalue())
 
+    def test_fixed_failure_categories_never_emit_untrusted_exception_text(self):
+        env = {'ARCHX_STAGING_ENABLE': '1', **{'ARCHX_STAGING_' + key: value for key, value in VALUES.items()}}
+        for error, expected in ((browser.ProbeFailure('page-load'), 'page-load'),
+                                (browser.ProbeFailure('private-secret-marker'), 'unknown'),
+                                (browser.ProbeFailure(['private-secret-marker']), 'unknown')):
+            with self.subTest(expected=expected):
+                out, err = io.StringIO(), io.StringIO()
+                with patch.dict(os.environ, env, clear=True), patch.object(browser, 'execute', side_effect=error), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(browser.main(), 2)
+                self.assertEqual(out.getvalue(), '')
+                self.assertEqual(err.getvalue(), 'Staging probe failed at stage: ' + expected + '\n')
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, env, clear=True), patch.object(browser, 'execute',
+                return_value=[('private-secret-marker', True)]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(browser.main(), 2)
+        self.assertNotIn('private-secret-marker', out.getvalue() + err.getvalue())
+        self.assertIn('provider-scenarios', err.getvalue())
+
+    def test_configuration_failures_have_safe_specific_categories(self):
+        samples = (({'SITEKEY': ''}, 'configuration-credentials'),
+                   ({'HOSTNAME': '127.0.0.1'}, 'configuration-hostname'),
+                   ({'URL': 'https://other.example.invalid/'}, 'configuration-url'))
+        for change, expected in samples:
+            with self.subTest(stage=expected), self.assertRaises(browser.ProbeFailure) as raised:
+                browser.validate_config({**VALUES, **change})
+            self.assertEqual(raised.exception.args, (expected,))
+
+    def test_nested_failure_stages_preserve_fixed_category(self):
+        with self.assertRaises(browser.ProbeFailure) as raised:
+            with browser.failure_stage('browser-startup'):
+                with browser.failure_stage('widget-token'):
+                    raise ValueError('private-secret-marker https://secret.invalid')
+        self.assertEqual(raised.exception.args, ('widget-token',))
+        self.assertTrue(raised.exception.__suppress_context__)
+
     def test_real_loopback_transport_timeout_and_close(self):
         for mode in ('close', 'timeout'):
             with self.subTest(mode=mode):
