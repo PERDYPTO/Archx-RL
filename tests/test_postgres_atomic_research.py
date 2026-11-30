@@ -130,6 +130,28 @@ class PostgreSQLTests(unittest.TestCase):
         self.assertEqual(state['windows'][h('device')]['count'], 1)
         self.assertEqual(len(state['receipts']), 1)
 
+    def test_database_connection_lost_before_commit_can_be_retried(self):
+        peer, nonce, operation = h('peer'), h('nonce'), h('operation')
+        self.assertEqual(experiment.issue(self.connect, self.domain, peer, nonce, 120), 'issued')
+        factory = self.connect
+        class LostConnection:
+            def __enter__(self):
+                self.con = factory()
+                self.pid = self.con.execute('SELECT pg_backend_pid()').fetchone()[0]
+                return self.con.__enter__()
+            def __exit__(self, kind, value, traceback):
+                with factory() as terminator:
+                    if not terminator.execute('SELECT pg_terminate_backend(%s)', (self.pid,)).fetchone()[0]:
+                        raise RuntimeError('synthetic backend termination failed')
+                return self.con.__exit__(kind, value, traceback)
+        args = (self.domain, operation, peer, nonce, {h('ip'): 2, h('device'): 2}, 120, 120)
+        self.assertEqual(experiment.admit(LostConnection, *args), 'unavailable')
+        self.assertEqual(experiment.admit(self.connect, *args), 'allowed')
+        state = self.read_state()
+        self.assertEqual(state['windows'][h('ip')]['count'], 1)
+        self.assertEqual(state['windows'][h('device')]['count'], 1)
+        self.assertEqual(len(state['receipts']), 1)
+
     def test_stale_snapshot_can_resurrect_a_consumed_nonce(self):
         # Negative evidence: PostgreSQL transactions alone do not fence an
         # operator-restored or asynchronously replicated old database state.
