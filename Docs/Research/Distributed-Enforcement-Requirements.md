@@ -1,6 +1,6 @@
 # Distributed quota and replay milestone: requirements, not an implementation
 
-This document narrows #17. There is **no distributed backend in this repository**, no selected provider, capacity budget, funding commitment or operational support. SQLite coordinates only processes on one host and must not be placed on a shared/network filesystem and advertised as distributed enforcement. Self-reported device signals are neither authentication nor proof of identity.
+This document narrows #17. There is **no distributed backend in this repository**, no selected provider, capacity budget, funding commitment or operational support. SQLite coordinates only processes on one host and must not be placed on a shared/network filesystem and advertised as distributed enforcement. Self-reported device signals are neither authentication nor proof of identity. A separate [PostgreSQL atomic-state experiment](PostgreSQL-Atomic-Experiment.md) evaluates a network-capable database, but is not integrated, does not implement the full policy, and does not resolve failover or stale-restore safety.
 
 ## Proposed safety contract
 

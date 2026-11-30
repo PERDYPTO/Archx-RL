@@ -1,0 +1,44 @@
+# Synthetic PostgreSQL research only; no service credentials or real user data.
+name: PostgreSQL research fixture
+on:
+  push:
+    paths:
+      - '.github/workflows/postgres-research.yml'
+      - 'tools/postgres_atomic_research.py'
+      - 'tests/test_postgres_atomic_research.py'
+  pull_request:
+    paths:
+      - '.github/workflows/postgres-research.yml'
+      - 'tools/postgres_atomic_research.py'
+      - 'tests/test_postgres_atomic_research.py'
+permissions:
+  contents: read
+concurrency:
+  group: postgres-research-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install test-only PostgreSQL client
+        run: python -m pip install 'psycopg[binary]==3.3.9'
+      - name: Initialize disposable local PostgreSQL fixture
+        shell: bash
+        run: |
+          set -eu
+          sudo systemctl start postgresql.service
+          # This account and password are public, synthetic test fixtures only.
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE archx_test LOGIN PASSWORD 'synthetic-test-only'" >/dev/null
+          sudo -u postgres createdb -O archx_test archx_test
+      - name: Exercise isolated PostgreSQL transaction research
+        env:
+          ARCHX_ENABLE_POSTGRES_RESEARCH: '1'
+          ARCHX_TEST_POSTGRES_PORT: '5432'
+        run: python tests/test_postgres_atomic_research.py

@@ -99,6 +99,7 @@ python3 tests/test_transport_key_rotation.py
 python3 tests/test_browser.py
 python3 tests/test_replay.py
 python3 tests/test_replay_model.py
+ARCHX_ENABLE_POSTGRES_RESEARCH=0 python3 tests/test_postgres_atomic_research.py
 python3 tests/test_replay_clock_faults.py
 python3 tests/test_replay_rng_faults.py
 python3 tests/test_proxy.py
