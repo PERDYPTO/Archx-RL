@@ -20,6 +20,8 @@ from turnstile_network_fault import ControlledFaultOpener
 
 _CONFIG = ('SITEKEY', 'SECRET', 'HOSTNAME', 'ACTION', 'URL')
 _LABEL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
+_PROVIDER_HOSTS = frozenset(('challenges.cloudflare.com', 'hagen.challenges.cloudflare.com',
+                             'brunhild.challenges.cloudflare.com'))
 _FAILURE_STAGES = frozenset(('configuration-credentials', 'configuration-hostname',
     'configuration-url', 'browser-startup', 'browser-setup', 'page-load',
     'page-response', 'fixture-ready', 'widget-token', 'token-validation', 'provider-scenarios'))
@@ -69,6 +71,17 @@ def validate_config(values):
     return host
 
 
+def allowed_browser_request(url, host):
+    """Permit only the staging origin and documented provider hosts over TLS."""
+    try:
+        parts = urlsplit(url)
+        return (parts.scheme == 'https' and parts.port in (None, 443) and
+                parts.username is None and parts.password is None and
+                (parts.hostname == host or parts.hostname in _PROVIDER_HOSTS))
+    except (TypeError, ValueError):
+        return False
+
+
 @contextlib.contextmanager
 def browser_environment():
     """Do not put staging credentials into the Playwright or browser process.
@@ -104,13 +117,7 @@ def acquire_tokens(values):
                     with failure_stage('browser-setup'):
                         page = context.new_page()
                         def route_only_staging_and_provider(route):
-                            parts = urlsplit(route.request.url)
-                            try:
-                                allowed = (parts.scheme == 'https' and parts.port in (None, 443) and
-                                           parts.hostname in (host, 'challenges.cloudflare.com'))
-                            except ValueError:
-                                allowed = False
-                            if allowed: route.continue_()
+                            if allowed_browser_request(route.request.url, host): route.continue_()
                             else: route.abort()
                         page.route('**/*', route_only_staging_and_provider)
                     with failure_stage('page-load'):

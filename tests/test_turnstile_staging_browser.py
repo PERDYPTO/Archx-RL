@@ -39,6 +39,16 @@ class BrowserStagingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             browser.validate_config({**VALUES, 'HOSTNAME': '127.0.0.1', 'URL': 'https://127.0.0.1/a'})
 
+    def test_browser_network_allowlist_is_exact_and_tls_only(self):
+        host = VALUES['HOSTNAME']
+        for url in (VALUES['URL'], 'https://challenges.cloudflare.com/turnstile/v0/api.js',
+                    'https://hagen.challenges.cloudflare.com/', 'https://brunhild.challenges.cloudflare.com:443/'):
+            with self.subTest(url=url): self.assertTrue(browser.allowed_browser_request(url, host))
+        for url in ('http://challenges.cloudflare.com/', 'https://challenges.cloudflare.com:444/',
+                    'https://unlisted.challenges.cloudflare.com/', 'https://hagen.challenges.cloudflare.com.attacker.invalid/',
+                    'https://user@challenges.cloudflare.com/', 'https://other.example.invalid/', 'https://[invalid'):
+            with self.subTest(url=url): self.assertFalse(browser.allowed_browser_request(url, host))
+
     def test_browser_child_environment_excludes_secrets_and_restores_on_failure(self):
         original = {'PATH': '/synthetic/path', 'HOME': '/synthetic/home',
                     'ARCHX_STAGING_SECRET': 'private-secret-marker', 'DEBUG': 'private-debug-marker'}
