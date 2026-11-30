@@ -94,6 +94,21 @@ def _validate(con, checks, freeze=None):
     if (con.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or
             con.execute('PRAGMA foreign_key_check').fetchone() is not None):
         raise ValueError('Database integrity check failed')
+    # SQLite's flexible typing permits text and infinity in REAL columns and
+    # non-positive or non-integer counts, even when the schema is unchanged.
+    # Maintenance must not bless such rows or silently reset enforcement.
+    # This is an offline scan, not proof of freshness or semantic authenticity.
+    finite = 'typeof({0}) IN (\'integer\',\'real\') AND {0} BETWEEN -1.7976931348623157e308 AND 1.7976931348623157e308'
+    checks_sql = [
+        'SELECT 1 FROM windows WHERE NOT (' + finite.format('start') +
+        ") OR typeof(count) != 'integer' OR count <= 0 LIMIT 1",
+        'SELECT 1 FROM observations WHERE NOT (' + finite.format('expires') + ') LIMIT 1',
+    ]
+    if replay is not None:
+        checks_sql.append('SELECT 1 FROM replay_challenges_v1 WHERE NOT (' +
+                          finite.format('expires') + ') LIMIT 1')
+    if any(con.execute(query).fetchone() is not None for query in checks_sql):
+        raise ValueError('Invalid persistent numeric state')
 
 
 @contextmanager
