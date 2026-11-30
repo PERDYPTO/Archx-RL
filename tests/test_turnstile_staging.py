@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs
@@ -69,6 +70,25 @@ class StagingTests(unittest.TestCase):
         fake = OutageProvider()
         result = dict(run_scenarios(VALUES, opener_factory=lambda _label: fake))
         self.assertFalse(result['provider_invalid_secret'])
+
+    def test_http_400_invalid_secret_is_evidence_but_other_errors_are_not(self):
+        class HttpErrorProvider(FakeProvider):
+            def __init__(self, status, document):
+                super().__init__()
+                self.status, self.document = status, document
+            def open(self, request, timeout):
+                if parse_qs(request.data.decode())['response'][0] == 'fresh-four':
+                    body = io.BytesIO(json.dumps(self.document).encode())
+                    raise urllib.error.HTTPError('https://private.invalid/', self.status, 'private', {}, body)
+                return super().open(request, timeout)
+        expected = {'success': False, 'error-codes': ['invalid-input-secret']}
+        for status, body, should_pass in ((400, expected, True), (500, expected, False),
+                                          (400, {'success': False, 'error-codes': ['internal-error']}, False),
+                                          (400, {'success': True, 'hostname': VALUES['HOSTNAME'],
+                                                 'action': VALUES['ACTION']}, False)):
+            fake = HttpErrorProvider(status, body)
+            result = dict(run_scenarios(VALUES, opener_factory=lambda _label: fake))
+            self.assertEqual(result['provider_invalid_secret'], should_pass)
 
     def test_controlled_faults_require_transport_evidence(self):
         class UnobservedFailure:

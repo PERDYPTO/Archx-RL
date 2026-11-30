@@ -14,7 +14,8 @@ import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'demo'))
-from security import NoRedirect
+from security import NoRedirect, Turnstile
+from turnstile_staging import ObservedOpener
 
 _ERRORS = ('invalid-input-secret', 'missing-input-secret', 'invalid-input-response',
            'missing-input-response', 'timeout-or-duplicate', 'bad-request', 'internal-error')
@@ -67,10 +68,19 @@ def diagnose(token, opener):
     return result
 
 
+def check_invalid_secret(token, opener):
+    if type(token) is not str or not 1 <= len(token) <= 2048:
+        raise ValueError('invalid input')
+    host, action = 'archx-staging-check.invalid', 'archx_staging'
+    observed = ObservedOpener(opener, host, action)
+    verifier = Turnstile('synthetic-site', 'archx_synthetic_invalid_secret', host, action, opener=observed)
+    return verifier.verify(token) == 'unavailable' and observed.invalid_secret is True
+
+
 def main(argv=None):
     if argv is None: argv = sys.argv[1:]
-    if argv != ['--enable-invalid-secret-diagnostic']:
-        print('Explicit --enable-invalid-secret-diagnostic opt-in is required.', file=sys.stderr)
+    if argv not in (['--enable-invalid-secret-diagnostic'], ['--enable-invalid-secret-check']):
+        print('Explicit invalid-secret opt-in is required.', file=sys.stderr)
         return 2
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         print('A trusted interactive terminal is required.', file=sys.stderr)
@@ -80,6 +90,10 @@ def main(argv=None):
             warnings.simplefilter('error', getpass.GetPassWarning)
             token = getpass.getpass('Paste one fresh token (hidden): ')
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        if argv == ['--enable-invalid-secret-check']:
+            ok = check_invalid_secret(token, opener)
+            print('provider_invalid_secret: ' + ('pass' if ok else 'fail'))
+            return 0 if ok else 1
         result = diagnose(token, opener)
     except (Exception, KeyboardInterrupt):
         print('Diagnostic failed; details withheld.', file=sys.stderr)

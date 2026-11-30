@@ -53,6 +53,15 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(result['errors'], 'invalid-input-secret')
         self.assertNotIn('private', str(result))
 
+    def test_one_token_check_uses_adapter_and_http_error_evidence(self):
+        def http_error(code, body):
+            return urllib.error.HTTPError('https://private.invalid/', code, 'private', {}, io.BytesIO(body))
+        expected = b'{"success":false,"error-codes":["invalid-input-secret"]}'
+        self.assertTrue(diagnostic.check_invalid_secret('private-token', Opener(http_error(400, expected))))
+        self.assertFalse(diagnostic.check_invalid_secret('private-token', Opener(http_error(500, expected))))
+        self.assertFalse(diagnostic.check_invalid_secret('private-token', Opener(OSError('private'))))
+        self.assertTrue(diagnostic.check_invalid_secret('private-token', Opener(Response(expected))))
+
     def test_unexpected_responses_and_exceptions_are_bounded(self):
         for response, expected in ((Response(b'private-invalid-json'), 'not-json'),
                                    (Response(b'x' * 20000), 'too-large'),

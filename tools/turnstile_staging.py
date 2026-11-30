@@ -8,6 +8,7 @@ operator-owned; deterministic transport failures are explicitly labeled.
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -31,8 +32,39 @@ class ObservedOpener:
         self.opener, self.host, self.action = opener, host, action
         self.provider_valid = self.invalid_token = self.invalid_secret = False
 
+    def _observe(self, raw, *, http_error=False):
+        if len(raw) > 16384: return
+        try:
+            doc = json.loads(raw)
+            if not isinstance(doc, dict): return
+            if not http_error:
+                host = doc.get('hostname')
+                self.provider_valid = (doc.get('success') is True and
+                    isinstance(host, str) and host.lower() == self.host.lower() and
+                    doc.get('action') == self.action)
+            codes = doc.get('error-codes')
+            if doc.get('success') is False and isinstance(codes, list):
+                self.invalid_token = codes == ['invalid-input-response']
+                self.invalid_secret = codes == ['invalid-input-secret']
+        except (ValueError, TypeError, UnicodeError):
+            pass
+
     def open(self, request, timeout):
-        context = self.opener.open(request, timeout=timeout)
+        try:
+            context = self.opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            # urllib raises on HTTP 400 before the adapter sees a response. Inspect
+            # only a bounded body for evidence, then re-raise the same error so
+            # the adapter still fails closed. Other statuses cannot supply evidence.
+            try:
+                if exc.code == 400:
+                    self._observe(exc.read(16385), http_error=True)
+            except Exception:
+                pass
+            finally:
+                try: exc.close()
+                except Exception: pass
+            raise
         owner = self
         class Response:
             def __enter__(self):
@@ -41,20 +73,7 @@ class ObservedOpener:
             def __exit__(self, *args): return context.__exit__(*args)
             def read(self, size):
                 raw = self.response.read(size)
-                if len(raw) <= 16384:
-                    try:
-                        doc = json.loads(raw)
-                        if not isinstance(doc, dict): return raw
-                        host = doc.get('hostname')
-                        owner.provider_valid = (doc.get('success') is True and
-                            isinstance(host, str) and host.lower() == owner.host.lower() and
-                            doc.get('action') == owner.action)
-                        codes = doc.get('error-codes')
-                        if doc.get('success') is False and isinstance(codes, list):
-                            owner.invalid_token = codes == ['invalid-input-response']
-                            owner.invalid_secret = codes == ['invalid-input-secret']
-                    except (ValueError, TypeError, UnicodeError):
-                        pass
+                owner._observe(raw)
                 return raw
         return Response()
 
