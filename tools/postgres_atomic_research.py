@@ -57,8 +57,9 @@ def _run(connect, domain, callback):
                     type(state['version']) is not int or state['version'] != 1 or
                     any(type(state[name]) is not dict for name in ('windows', 'nonces', 'receipts'))):
                 raise ValueError('invalid state')
-            # Fixed-size state prevents unbounded Python and JSON work. Schema
-            # and payload are trusted in this research experiment, not signed.
+            # Bound entry counts after loading; this does not bound the size of
+            # a malicious database payload before decoding. The research fixture
+            # trusts the database and is not a production security boundary.
             if (len(state['windows']) > MAX_WINDOWS or len(state['nonces']) > MAX_NONCES or
                     len(state['receipts']) > MAX_RECEIPTS):
                 raise ValueError('oversized state')
