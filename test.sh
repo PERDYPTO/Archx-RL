@@ -71,6 +71,7 @@ python3 tests/test_retention.py
 python3 tests/test_contention_benchmark.py
 python3 tests/test_boundaries.py
 python3 tests/test_sqlite_engine.py
+python3 tests/test_sqlite_process_exit.py
 python3 tests/test_limiter_model.py
 python3 tests/test_sqlite_policy_migration.py
 python3 tests/test_sqlite_maintenance_rows.py
