@@ -74,11 +74,13 @@ python3 tests/test_sqlite_engine.py
 python3 tests/test_sqlite_process_exit.py
 python3 tests/test_limiter_model.py
 python3 tests/test_sqlite_policy_migration.py
+python3 tests/test_sqlite_migration_process_exit.py
 python3 tests/test_sqlite_maintenance_rows.py
 python3 tests/test_empty_schema_migration.py
 python3 tests/test_empty_key_rotation.py
 python3 tests/test_sqlite_snapshot.py
 python3 tests/test_frozen_backup.py
+python3 tests/test_sqlite_backup_process_exit.py
 python3 tests/test_quarantine_backup.py
 python3 tests/test_legacy_schema_bridge.py
 python3 tests/test_versioned_key_rotation.py
