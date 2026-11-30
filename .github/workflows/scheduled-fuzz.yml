@@ -6,7 +6,12 @@ on:
   workflow_dispatch:
   push:
     branches: [arena/328e63a8-archx-rl]
-    paths: ['.github/workflows/scheduled-fuzz.yml']
+    paths:
+      - '.github/workflows/scheduled-fuzz.yml'
+      - 'tests/fuzz_smbios*'
+      - 'tests/fuzz_core*'
+      - 'tests/fuzz_python*'
+      - 'tests/requirements-fuzz.txt'
 permissions:
   contents: read
 concurrency:
