@@ -50,6 +50,21 @@ class BrowserStagingTests(unittest.TestCase):
                     'https://user@challenges.cloudflare.com/', 'https://other.example.invalid/', 'https://[invalid'):
             with self.subTest(url=url): self.assertFalse(browser.allowed_browser_request(url, host))
 
+    def test_network_diagnostics_keep_only_fixed_roles_and_values(self):
+        flags = dict.fromkeys(browser._NETWORK_FLAGS, False)
+        browser.record_provider_failure('https://hagen.challenges.cloudflare.com/private-secret-marker',
+                                        'net::ERR_NAME_NOT_RESOLVED', flags)
+        browser.record_provider_failure('https://challenges.cloudflare.com/private-secret-marker',
+                                        'private-secret-marker', flags)
+        browser.record_provider_response('https://challenges.cloudflare.com/private-secret-marker', 401, flags)
+        browser.record_provider_response('https://other.example.invalid/private-secret-marker', 503, flags)
+        for key in ('provider-request-failed', 'provider-failed-apex', 'provider-failed-hagen',
+                    'provider-error-dns', 'provider-error-other', 'provider-http-401', 'provider-http-4xx'):
+            self.assertTrue(flags[key], key)
+        self.assertFalse(flags['provider-http-503'])
+        self.assertNotIn('private-secret-marker', str(flags))
+        self.assertEqual(browser.provider_role('https://challenges.cloudflare.com.attacker.invalid/'), None)
+
     def test_browser_child_environment_excludes_secrets_and_restores_on_failure(self):
         original = {'PATH': '/synthetic/path', 'HOME': '/synthetic/home',
                     'ARCHX_STAGING_SECRET': 'private-secret-marker', 'DEBUG': 'private-debug-marker'}
@@ -111,16 +126,21 @@ class BrowserStagingTests(unittest.TestCase):
         env = {'ARCHX_STAGING_ENABLE': '1', **{'ARCHX_STAGING_' + key: value for key, value in VALUES.items()}}
         failure = browser.ProbeFailure('widget-token')
         failure.widget_detail = 'challenge-failed'
+        failure.widget_code = '600010'
         failure.widget_attempt = 2
-        failure.network_flags = (True, False, True, False, True)
+        failure.network_flags = tuple(name in ('provider-request', 'provider-http-4xx', 'provider-http-401',
+                                               'other-request-blocked') for name in browser._NETWORK_FLAGS)
         out, err = io.StringIO(), io.StringIO()
         with patch.dict(os.environ, env, clear=True), patch.object(browser, 'execute', side_effect=failure), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(browser.main(), 2)
         self.assertIn('Widget failure category: challenge-failed', err.getvalue())
+        self.assertIn('Provider error code or family: 600010', err.getvalue())
         self.assertIn('Widget token attempt: 2 of 4', err.getvalue())
         self.assertIn('provider-http-4xx: yes', err.getvalue())
+        self.assertIn('provider-http-401: yes', err.getvalue())
         failure.widget_detail = 'private-secret-marker'
+        failure.widget_code = 'private-secret-marker'
         failure.widget_attempt = 'private-secret-marker'
         failure.network_flags = ('private-secret-marker',) * len(browser._NETWORK_FLAGS)
         out, err = io.StringIO(), io.StringIO()
@@ -208,8 +228,10 @@ class BrowserStagingTests(unittest.TestCase):
             current_js_url = 'https://staging.example.invalid/stage.js'
             self.assertEqual(browser.acquire_tokens({**VALUES, 'URL': current_url}),
                              ['synthetic-token-1', 'synthetic-token-2', 'synthetic-token-3', 'synthetic-token-4'])
-            for code, expected in (('600010', 'challenge-failed'), ('110200', 'hostname-not-authorized'),
-                                   ('private-secret-marker', 'widget-error-other')):
+            for code, expected, expected_code in (('600010', 'challenge-failed', '600010'),
+                                                   ('600999', 'challenge-failed', '600xxx'),
+                                                   ('110200', 'hostname-not-authorized', '110200'),
+                                                   ('private-secret-marker', 'widget-error-other', None)):
                 widget = ("window.turnstile = { render: (_, o) => { "
                           "setTimeout(() => o['error-callback'](%s), 0); return 7; }, remove: () => {} };" %
                           json.dumps(code)).encode()
@@ -218,6 +240,7 @@ class BrowserStagingTests(unittest.TestCase):
                 self.assertEqual(raised.exception.args, ('widget-token',))
                 self.assertEqual(raised.exception.widget_attempt, 1)
                 self.assertEqual(raised.exception.widget_detail, expected)
+                self.assertEqual(raised.exception.widget_code, expected_code)
                 self.assertEqual(len(raised.exception.network_flags), len(browser._NETWORK_FLAGS))
                 self.assertTrue(all(type(v) is bool for v in raised.exception.network_flags))
 
