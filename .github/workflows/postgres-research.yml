@@ -6,11 +6,13 @@ on:
       - '.github/workflows/postgres-research.yml'
       - 'tools/postgres_atomic_research.py'
       - 'tests/test_postgres_atomic_research.py'
+      - 'tests/postgres_history_model.py'
   pull_request:
     paths:
       - '.github/workflows/postgres-research.yml'
       - 'tools/postgres_atomic_research.py'
       - 'tests/test_postgres_atomic_research.py'
+      - 'tests/postgres_history_model.py'
 permissions:
   contents: read
 concurrency:

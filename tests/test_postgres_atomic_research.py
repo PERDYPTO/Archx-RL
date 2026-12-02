@@ -6,8 +6,11 @@ explicit opt-in. SQL/driver exceptions and connection details must not be logged
 import hashlib
 import multiprocessing
 import os
+import random
 import socket
 import sys
+import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,6 +18,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import postgres_atomic_research as experiment
+from postgres_history_model import Event, has_linearization
 
 
 def h(value): return hashlib.sha256(value.encode('ascii')).hexdigest()
@@ -46,6 +50,19 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(experiment.issue(down, 'not-a-digest', h('p'), h('n'), 10), 'invalid')
         self.assertEqual(experiment.admit(down, h('d'), h('o'), h('p'), h('n'), {h('b'): 2}, 10, 10), 'unavailable')
         self.assertEqual(experiment.admit(down, h('d'), h('o'), h('p'), h('n'), {h('b'): True}, 10, 10), 'invalid')
+
+
+    def test_history_checker_accepts_overlap_and_rejects_impossible_history(self):
+        initial = (frozenset({'n'}), 0, {})
+        final = (frozenset(), 1, {'a': 'allowed', 'b': 'invalid_nonce'})
+        a = Event('admit', 'a', 'n', 1, 4, 'allowed')
+        b = Event('admit', 'b', 'n', 2, 3, 'invalid_nonce')
+        self.assertTrue(has_linearization([a, b], initial, final))
+        # The second call cannot observe consumption by a later real-time call.
+        b = Event('admit', 'b', 'n', 1, 2, 'invalid_nonce')
+        a = Event('admit', 'a', 'n', 3, 4, 'allowed')
+        self.assertFalse(has_linearization([a, b], initial, final))
+        self.assertFalse(has_linearization([a], initial, (frozenset(), 0, {'a': 'allowed'})))
 
 
 @unittest.skipUnless(os.environ.get('ARCHX_ENABLE_POSTGRES_RESEARCH') == '1', 'isolated PostgreSQL fixture not enabled')
@@ -111,6 +128,42 @@ class PostgreSQLTests(unittest.TestCase):
         self.assertEqual(len(state['receipts']), 1)
         self.assertEqual(experiment.admit(self.connect, self.domain, op, peer, nonce, {h('ip'): 2}, 120, 120), 'conflict')
         self.assertEqual(experiment.admit(self.connect, self.domain, h('other-op'), peer, nonce, {h('ip'): 3}, 120, 120), 'invalid_nonce')
+
+    def test_concurrent_histories_match_bounded_sequential_model(self):
+        peer, first, second, bucket = h('peer'), h('first'), h('second'), h('bucket')
+        specs = [('issue', '', second), ('issue', '', first),
+                 ('admit', h('a'), first), ('admit', h('a'), second),
+                 ('admit', h('b'), first), ('admit', h('c'), second)]
+        for seed in range(12):
+            with self.subTest(seed=seed):
+                with self.connect() as con:
+                    con.execute('DELETE FROM archx_research_state WHERE domain=%s', (self.domain,))
+                self.assertEqual(experiment.issue(self.connect, self.domain, peer, first, 300), 'issued')
+                shuffled = specs[:]
+                random.Random(seed).shuffle(shuffled)
+                barrier = threading.Barrier(len(shuffled))
+                def invoke(item):
+                    index, (kind, operation, nonce) = item
+                    barrier.wait(timeout=15)
+                    # Different reproducible offsets encourage varied overlap.
+                    time.sleep(((seed * 17 + index * 7) % 5) / 1000)
+                    start = time.monotonic_ns()
+                    if kind == 'issue':
+                        result = experiment.issue(self.connect, self.domain, peer, nonce, 300)
+                    else:
+                        result = experiment.admit(self.connect, self.domain, operation, peer, nonce,
+                                                  {bucket: 2}, 300, 300)
+                    return Event(kind, operation, nonce, start, time.monotonic_ns(), result)
+                with ThreadPoolExecutor(max_workers=len(shuffled)) as pool:
+                    events = list(pool.map(invoke, enumerate(shuffled)))
+                state = self.read_state()
+                self.assertTrue(set(state['windows']).issubset({bucket}))
+                self.assertTrue(all(value['peer'] == peer for value in state['nonces'].values()))
+                count = state['windows'].get(bucket, {}).get('count', 0)
+                final = (frozenset(state['nonces']), count,
+                         {key: value['result'] for key, value in state['receipts'].items()})
+                self.assertTrue(has_linearization(events, (frozenset({first}), 0, {}), final),
+                                'synthetic history has no real-time-consistent model ordering')
 
     def test_ambiguous_commit_retry_uses_receipt_without_second_charge(self):
         peer, nonce, operation = h('peer'), h('nonce'), h('operation')
