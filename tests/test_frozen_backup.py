@@ -72,6 +72,48 @@ class FrozenBackupTests(unittest.TestCase):
             resume_frozen(self.engine, self.anchor)
         self.assertEqual(self.engine.check(self.request, PEER)['decision'], 'storage_error')
 
+    def test_policy_migration_backup_restore_and_explicit_rollback_lifecycle(self):
+        from policy_migration import switch_policy, tighten_policy
+        old = policy(override={'max_requests': 3, 'history_seconds': 60})
+        new = policy(override={'max_requests': 2, 'history_seconds': 60})
+        source = self.root / 'lifecycle-source'
+        target = self.root / 'lifecycle-restored'
+        def open_at(path, settings):
+            return SQLiteEngine(path, settings, SECRET, clock=lambda: self.now[0])
+        first = open_at(source, old)
+        replay = SQLiteReplay(first, ttl=120)
+        pending, consumed = replay.issue(PEER), replay.issue(PEER)
+        self.assertTrue(replay.consume(consumed, PEER))
+        self.assertEqual(first.check(self.request, PEER)['decision'], 'allow')
+        tighten_policy(first, new)
+        self.assertEqual(first.check(self.request, PEER)['decision'], 'storage_error')
+        with self.assertRaises(ValueError): open_at(source, old)
+        upgraded = open_at(source, new)
+        freeze_and_backup(upgraded, self.backup, self.anchor)
+        wrong_target = self.root / 'wrong-policy'
+        with self.assertRaises(ValueError):
+            restore_frozen(self.backup, self.anchor, wrong_target, SECRET, old)
+        self.assertFalse(wrong_target.exists())
+        restore_frozen(self.backup, self.anchor, target, SECRET, new)
+        resumed = open_at(target, new)
+        resume_frozen(resumed, self.anchor)
+        self.assertEqual(upgraded.check(self.request, PEER)['decision'], 'storage_error')
+        replay_after_restore = SQLiteReplay(resumed, ttl=120)
+        self.assertFalse(replay_after_restore.consume(consumed, PEER))
+        self.assertTrue(replay_after_restore.consume(pending, PEER))
+        self.assertEqual(resumed.check(self.request, PEER)['decision'], 'allow')
+        # Only an explicit authorization permits weakening the policy. The
+        # rollback keeps charges and consumed nonces from after the restore.
+        with self.assertRaises(ValueError): switch_policy(resumed, old)
+        switch_policy(resumed, old, allow_weakening=True)
+        self.assertEqual(resumed.check(self.request, PEER)['decision'], 'storage_error')
+        rolled_back = open_at(target, old)
+        self.assertFalse(SQLiteReplay(rolled_back, ttl=120).consume(pending, PEER))
+        self.assertEqual(rolled_back.check(self.request, PEER)['decision'], 'allow')
+        self.assertEqual(rolled_back.check(self.request, PEER)['decision'], 'rate_limited')
+        with self.assertRaises(FileNotFoundError):
+            restore_frozen(self.backup, self.anchor, self.root / 'stale-lifecycle', SECRET, new)
+
     def test_resume_original_consumes_anchor_and_stale_restore_fails(self):
         freeze_and_backup(self.engine, self.backup, self.anchor)
         resume_frozen(self.engine, self.anchor)
