@@ -6,7 +6,7 @@ Project-owned code is licensed under [0BSD](LICENSE): use, modification and comm
 
 Milestone 1 is a **Linux-first prototype** of a shared C core for device-signal inspection, app-scoped pseudonymous identification, and an in-process token bucket. The C ABI is in [`include/archx.h`](include/archx.h); [Python and Node bindings](bindings/README.md) call the same library. Explicitly opted-in, narrowly tested Windows/macOS collectors are described below; they are not a production release. A separate browser client encrypts caller-supplied signals; it does not collect native hardware IDs. No mobile collector or cross-machine rate-limit store is included.
 
-## Component and deployment guides
+## Component and deployment guidesxz\vdsc\aszcds\c
 
 - [Native C core](Docs/Guides/Native-Core.md): Linux C ABI and its in-process limiter.
 - [Python policy service](Docs/Guides/Policy-Service.md): separate request engines, memory and SQLite.
