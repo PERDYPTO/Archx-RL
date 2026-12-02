@@ -19,6 +19,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import postgres_atomic_research as experiment
 from postgres_history_model import Event, has_linearization
+from postgres_commit_drop_proxy import CommitDropProxy
 
 
 def h(value): return hashlib.sha256(value.encode('ascii')).hexdigest()
@@ -182,6 +183,31 @@ class PostgreSQLTests(unittest.TestCase):
         state = self.read_state()
         self.assertEqual(state['windows'][h('ip')]['count'], 1)
         self.assertEqual(state['windows'][h('device')]['count'], 1)
+        self.assertEqual(len(state['receipts']), 1)
+
+    def test_tcp_commit_response_loss_retry_does_not_double_charge(self):
+        peer, nonce, operation = h('peer'), h('nonce'), h('operation')
+        self.assertEqual(experiment.issue(self.connect, self.domain, peer, nonce, 120), 'issued')
+        database_port = int(os.environ.get('ARCHX_TEST_POSTGRES_PORT', '5432'))
+        args = (self.domain, operation, peer, nonce, {h('ip'): 2, h('device'): 2}, 120, 120)
+        with CommitDropProxy(database_port) as proxy:
+            def proxied():
+                # TLS disabled only on this synthetic loopback fixture so that
+                # the proxy can identify COMMIT. Never use real credentials.
+                return self.psycopg.connect(host='127.0.0.1', port=proxy.port, user='archx_test',
+                                            password='synthetic-test-only', dbname='archx_test',
+                                            sslmode='disable', connect_timeout=3)
+            self.assertEqual(experiment.admit(proxied, *args), 'unavailable')
+        committed = self.read_state()
+        self.assertEqual(committed['windows'][h('ip')]['count'], 1)
+        self.assertEqual(committed['windows'][h('device')]['count'], 1)
+        self.assertNotIn(nonce, committed['nonces'])
+        self.assertEqual(committed['receipts'][operation]['result'], 'allowed')
+        self.assertEqual(experiment.admit(self.connect, *args), 'allowed')
+        state = self.read_state()
+        self.assertEqual(state['windows'][h('ip')]['count'], 1)
+        self.assertEqual(state['windows'][h('device')]['count'], 1)
+        self.assertNotIn(nonce, state['nonces'])
         self.assertEqual(len(state['receipts']), 1)
 
     def test_database_connection_lost_before_commit_can_be_retried(self):
