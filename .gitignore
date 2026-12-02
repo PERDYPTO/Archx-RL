@@ -1,0 +1,17 @@
+build/
+*.o
+*.so
+*.a
+node_modules/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Local persistent demo state (may contain pseudonymous identifiers)
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Local Python environments
+.venv/

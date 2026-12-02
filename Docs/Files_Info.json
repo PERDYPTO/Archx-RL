@@ -1,0 +1,1175 @@
+{
+  "purpose": "Index of maintained implementation and configuration files. Paths are repository-root relative; generated artifacts and historical runner results are described in directory READMEs.",
+  "files": {
+    "build.sh": {
+      "purpose": "Build C libraries and probe",
+      "inputs": "C sources and compiler environment",
+      "outputs": "build artifacts"
+    },
+    "test.sh": {
+      "purpose": "Run Linux regression and sanitizer suite",
+      "inputs": "C/Python sources and synthetic fixtures",
+      "outputs": "test output and ignored build artifacts"
+    },
+    "include/archx.h": {
+      "purpose": "Define public C ABI",
+      "inputs": "API calls and configuration",
+      "outputs": "status codes, profiles and limit decisions"
+    },
+    "src/archx.c": {
+      "purpose": "Implement C identification and limiting API",
+      "inputs": "configuration and profiles",
+      "outputs": "HMAC identity and token-bucket decisions"
+    },
+    "src/json.c": {
+      "purpose": "Implement bounded JSON parser for C core",
+      "inputs": "JSON bytes",
+      "outputs": "parsed values or errors"
+    },
+    "src/json.h": {
+      "purpose": "Declare bounded JSON parser",
+      "inputs": "parser calls",
+      "outputs": "parsed values or errors"
+    },
+    "src/sha256.c": {
+      "purpose": "Implement SHA-256 and HMAC primitives for C core",
+      "inputs": "byte strings and keys",
+      "outputs": "digests"
+    },
+    "src/sha256.h": {
+      "purpose": "Declare SHA-256 and HMAC interfaces",
+      "inputs": "digest calls",
+      "outputs": "digests"
+    },
+    "src/signals_linux.c": {
+      "purpose": "Collect and normalize Linux signals for C core",
+      "inputs": "local Linux sources",
+      "outputs": "signal profile and availability"
+    },
+    "src/signals_linux.h": {
+      "purpose": "Declare Linux signal interfaces",
+      "inputs": "collector calls",
+      "outputs": "signal profiles"
+    },
+    "src/store.c": {
+      "purpose": "Implement in-process C token-bucket store",
+      "inputs": "keys and timing",
+      "outputs": "limit decisions"
+    },
+    "src/store.h": {
+      "purpose": "Declare C token-bucket interfaces",
+      "inputs": "store calls",
+      "outputs": "limit decisions"
+    },
+    "demo/engine.py": {
+      "purpose": "Implement Python policy and in-memory decisions",
+      "inputs": "policy, request, TCP peer and clock",
+      "outputs": "decision and keyed observations"
+    },
+    "demo/sqlite_engine.py": {
+      "purpose": "Persist Python policy state transactionally on one host",
+      "inputs": "database, secret, policy and checks",
+      "outputs": "decisions and SQLite state"
+    },
+    "demo/signal_validation.py": {
+      "purpose": "Validate and synthesize supported signal values",
+      "inputs": "signal name and value or seed",
+      "outputs": "normalized or synthetic value"
+    },
+    "demo/server.py": {
+      "purpose": "Serve prototype HTTP API and synthetic dashboard",
+      "inputs": "HTTP requests and CLI configuration",
+      "outputs": "JSON decisions and static files"
+    },
+    "demo/client.py": {
+      "purpose": "Collect selected Linux signals and submit with consent",
+      "inputs": "server configuration, CLI and local sources",
+      "outputs": "check request and decision"
+    },
+    "demo/security.py": {
+      "purpose": "Implement optional IPsum reputation and Turnstile adapter",
+      "inputs": "feed data, peer IP, token and settings",
+      "outputs": "atomic cache, reputation status or verification result"
+    },
+    "demo/sealed_payload.py": {
+      "purpose": "Implement optional sealed request envelope and key file handling",
+      "inputs": "JSON payload or sealed envelope and keys",
+      "outputs": "ciphertext, plaintext or new keypair"
+    },
+    "demo/create_sealed_keys.py": {
+      "purpose": "Generate a new sealed-box key pair",
+      "inputs": "private and public output paths",
+      "outputs": "new key files"
+    },
+    "demo/refresh_reputation.py": {
+      "purpose": "Refresh IPsum cache on demand",
+      "inputs": "cache path and IPsum level",
+      "outputs": "atomic cache and entry count"
+    },
+    "demo/requirements-secure.txt": {
+      "purpose": "Pin optional Python cryptography dependency",
+      "inputs": "pip requirements install",
+      "outputs": "PyNaCl dependency"
+    },
+    "demo/policy.example.json": {
+      "purpose": "Provide example Python policy override",
+      "inputs": "operator configuration",
+      "outputs": "policy values"
+    },
+    "demo/geo.example.json": {
+      "purpose": "Provide example timezone mapping",
+      "inputs": "operator configuration",
+      "outputs": "documentation-only CIDR mapping"
+    },
+    "demo/site/index.html": {
+      "purpose": "Define synthetic explorer page",
+      "inputs": "browser page request",
+      "outputs": "dashboard markup"
+    },
+    "demo/site/app.js": {
+      "purpose": "Drive explorer and simulation",
+      "inputs": "demo API responses and user interaction",
+      "outputs": "rendered synthetic results"
+    },
+    "demo/site/style.css": {
+      "purpose": "Style demo pages",
+      "inputs": "browser markup",
+      "outputs": "visual styles"
+    },
+    "demo/site/turnstile.html": {
+      "purpose": "Define synthetic Turnstile test page",
+      "inputs": "browser request",
+      "outputs": "widget markup"
+    },
+    "demo/site/turnstile.js": {
+      "purpose": "Render Turnstile and submit synthetic raw-mode check",
+      "inputs": "public config, widget token and user interaction",
+      "outputs": "HTTP check and result"
+    },
+    "examples/python/demo.py": {
+      "purpose": "Demonstrate C ABI via Python",
+      "inputs": "C shared library and example configuration",
+      "outputs": "example output"
+    },
+    "examples/python/match.py": {
+      "purpose": "Demonstrate C profile matching via Python",
+      "inputs": "C shared library and synthetic profiles",
+      "outputs": "matching output"
+    },
+    "examples/node/demo.js": {
+      "purpose": "Demonstrate C ABI from Node",
+      "inputs": "Node dependencies and C library",
+      "outputs": "example output"
+    },
+    "examples/node/package.json": {
+      "purpose": "Describe Node example dependencies",
+      "inputs": "npm install",
+      "outputs": "dependency configuration"
+    },
+    "examples/node/package-lock.json": {
+      "purpose": "Lock Node example dependencies",
+      "inputs": "npm install",
+      "outputs": "dependency versions"
+    },
+    "tests/test_vectors.c": {
+      "purpose": "Test C cryptographic vectors",
+      "inputs": "fixed SHA/HMAC test cases",
+      "outputs": "pass/fail"
+    },
+    "tests/test_core.c": {
+      "purpose": "Test C core behavior",
+      "inputs": "synthetic inputs",
+      "outputs": "pass/fail"
+    },
+    "tests/test_json_fuzz.c": {
+      "purpose": "Stress bounded C JSON parser",
+      "inputs": "deterministic malformed input",
+      "outputs": "pass/fail"
+    },
+    "tests/test_matching.py": {
+      "purpose": "Test C matching through Python",
+      "inputs": "synthetic profiles and C library",
+      "outputs": "pass/fail"
+    },
+    "tests/test_demo.py": {
+      "purpose": "Test Python engine, client and HTTP demo",
+      "inputs": "synthetic inputs and loopback",
+      "outputs": "unittest results"
+    },
+    "tests/test_sqlite_engine.py": {
+      "purpose": "Test persistence and concurrency",
+      "inputs": "temporary databases and synthetic requests",
+      "outputs": "unittest results"
+    },
+    "tests/test_security.py": {
+      "purpose": "Test optional security controls",
+      "inputs": "temporary files, mocks and synthetic HTTP",
+      "outputs": "unittest results; crypto tests may skip"
+    },
+    "tests/test_survey.py": {
+      "purpose": "Test Linux survey sanitization and combination",
+      "inputs": "synthetic survey data",
+      "outputs": "unittest results"
+    },
+    "tools/archx-probe.c": {
+      "purpose": "Provide C core command-line probe",
+      "inputs": "CLI arguments and local signals",
+      "outputs": "JSON output"
+    },
+    "tools/attack_lab.py": {
+      "purpose": "Demonstrate synthetic abuse and failure modes",
+      "inputs": "synthetic requests",
+      "outputs": "scenario results"
+    },
+    "tools/benchmark.py": {
+      "purpose": "Measure a small synthetic sequential workload",
+      "inputs": "local engines",
+      "outputs": "environment-specific timings"
+    },
+    "tools/permission_survey/survey.py": {
+      "purpose": "Survey Linux signal availability",
+      "inputs": "local permissions and operating system",
+      "outputs": "sanitized availability JSON"
+    },
+    "tools/permission_survey/combine.py": {
+      "purpose": "Combine survey records",
+      "inputs": "several sanitized survey JSON files",
+      "outputs": "combined JSON"
+    },
+    ".github/workflows/archx-linux-test.yml": {
+      "purpose": "Run Linux tests and survey on the current branch",
+      "inputs": "manual dispatch or request-file push",
+      "outputs": "sanitized repository-backed logs"
+    },
+    ".github/archx-runner/request.txt": {
+      "purpose": "Trigger repository-backed runner",
+      "inputs": "commit updating file",
+      "outputs": "workflow invocation"
+    },
+    "reports/attack-lab.json": {
+      "purpose": "Record synthetic attack-lab results",
+      "inputs": "generated synthetic lab output",
+      "outputs": "documented scenarios"
+    },
+    "reports/device-intelligence-research-2026-11-22.md": {
+      "purpose": "Record device-intelligence research",
+      "inputs": "source-linked research",
+      "outputs": "findings and limitations"
+    },
+    "Docs/Change.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Changelog.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Files_Info.json": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Logic.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Plan/Architecture.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Plan/README.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/README.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Research.json": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Roadmap.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Rules.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Secrets.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Technical.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Test-Results/README.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Test-Results/unreleased/README.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Test-Results/unreleased/full-test.log": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Test-Results/unreleased/secure-test.log": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Thinking.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    "Docs/Workaround.md": {
+      "purpose": "Maintain project documentation or sanitized test evidence",
+      "inputs": "project work and validated results",
+      "outputs": "readable guidance or test record"
+    },
+    ".github/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    ".github/archx-runner/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    ".github/workflows/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "demo/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "demo/site/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "examples/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "examples/node/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "examples/python/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "include/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "reports/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "src/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "tests/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "tools/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "tools/permission_survey/README.md": {
+      "purpose": "Explain directory responsibilities",
+      "inputs": "maintained files in directory",
+      "outputs": "directory overview"
+    },
+    "README.md": {
+      "purpose": "Document project setup, scope, operation and limitations",
+      "inputs": "implementation and user-facing configuration",
+      "outputs": "usage guidance"
+    },
+    ".gitignore": {
+      "purpose": "Keep build outputs, caches and local databases out of version control",
+      "inputs": "Git working-tree paths",
+      "outputs": "ignore rules"
+    },
+    "Docs/Test-Results/unreleased/documentation-check.log": {
+      "purpose": "Record documentation validation output",
+      "inputs": "JSON validation and git diff check",
+      "outputs": "sanitized test log"
+    },
+    "demo/replay.py": {
+      "purpose": "Single-use challenge stores in memory or SQLite",
+      "inputs": "peer IP, challenge, secret, clock",
+      "outputs": "bounded challenge issuance and atomic consumption"
+    },
+    "demo/service.py": {
+      "purpose": "Framework-independent Python request gate",
+      "inputs": "engine, trusted peer, request envelope and optional security adapters",
+      "outputs": "allow or deny result and configuration/challenge"
+    },
+    "demo/proxy.py": {
+      "purpose": "Resolve a peer through an opt-in sanitizing proxy",
+      "inputs": "TCP peer, configured networks and one forwarding header",
+      "outputs": "resolved client IP or error"
+    },
+    "examples/python/gated_wsgi.py": {
+      "purpose": "Demonstrate host enforcement before a synthetic action",
+      "inputs": "bounded JSON request and Python request service",
+      "outputs": "protected response or denial"
+    },
+    "tests/test_replay.py": {
+      "purpose": "Test replay challenge properties",
+      "inputs": "synthetic tokens, clock and temporary SQLite database",
+      "outputs": "pass/fail"
+    },
+    "tests/test_proxy.py": {
+      "purpose": "Test trusted proxy handling",
+      "inputs": "synthetic peer and forwarding headers",
+      "outputs": "pass/fail"
+    },
+    "tests/test_host_integration.py": {
+      "purpose": "Test host enforcement",
+      "inputs": "synthetic gate requests",
+      "outputs": "pass/fail"
+    },
+    "Docs/Test-Results/unreleased/hardening-full-test.log": {
+      "purpose": "Record local complete hardening test output",
+      "inputs": "full test suite with optional PyNaCl installed",
+      "outputs": "sanitized test log"
+    },
+    "Docs/Plan/Scope.md": {
+      "purpose": "Record product scope and exclusions",
+      "inputs": "user requirements and implementation status",
+      "outputs": "scope guidance"
+    },
+    "demo/browser/README.md": {
+      "purpose": "Explain the optional browser client",
+      "inputs": "browser implementation and setup",
+      "outputs": "usage guidance"
+    },
+    "demo/browser/package.json": {
+      "purpose": "Define locked browser build and test dependencies",
+      "inputs": "npm install/build",
+      "outputs": "browser bundle configuration"
+    },
+    "demo/browser/package-lock.json": {
+      "purpose": "Pin browser dependency tree",
+      "inputs": "npm ci",
+      "outputs": "reproducible dependency resolution"
+    },
+    "demo/browser/client.js": {
+      "purpose": "Encrypt caller-supplied browser signals for the sealed-v2 API",
+      "inputs": "trusted public key, signals and optional token",
+      "outputs": "sealed request and server decision"
+    },
+    "demo/browser/test-ui.mjs": {
+      "purpose": "Exercise the synthetic page in headless Chromium",
+      "inputs": "loopback server, synthetic public key and mocked widget",
+      "outputs": "pass/fail"
+    },
+    "demo/site/browser-test.html": {
+      "purpose": "Define synthetic encrypted browser test page",
+      "inputs": "browser request",
+      "outputs": "test page markup"
+    },
+    "demo/site/browser-test.js": {
+      "purpose": "Run optional widget and sealed synthetic browser check",
+      "inputs": "public key, server configuration and widget token",
+      "outputs": "synthetic decision"
+    },
+    "tests/test_browser.py": {
+      "purpose": "Run browser interoperability and headless UI tests",
+      "inputs": "temporary loopback backend and synthetic key",
+      "outputs": "unittest results"
+    },
+    "tests/browser_client_node.mjs": {
+      "purpose": "Check browser JavaScript and Python protocol interoperability",
+      "inputs": "synthetic loopback backend and public key",
+      "outputs": "pass/fail"
+    },
+    "Docs/Test-Results/unreleased/browser-full-test.log": {
+      "purpose": "Record local full suite including browser tests",
+      "inputs": "synthetic tests with PyNaCl, Node and headless Chromium",
+      "outputs": "sanitized test log"
+    },
+    "SECURITY.md": {
+      "purpose": "Security reporting and prototype limitations",
+      "inputs": "maintainer requirements and implementation",
+      "outputs": "documented controls or test execution"
+    },
+    "Docs/Threat-Model.md": {
+      "purpose": "Threats, evidence, assumptions and recovery",
+      "inputs": "maintainer requirements and implementation",
+      "outputs": "documented controls or test execution"
+    },
+    "Docs/Plan/Next-Version.md": {
+      "purpose": "Tracked next-version work and release gate",
+      "inputs": "maintainer requirements and implementation",
+      "outputs": "documented controls or test execution"
+    },
+    ".github/workflows/ci.yml": {
+      "purpose": "Read-only Linux pull request and push regression",
+      "inputs": "maintainer requirements and implementation",
+      "outputs": "documented controls or test execution"
+    },
+    "Docs/Test-Results/unreleased/foundation-full-test.log": {
+      "purpose": "Record foundation full Linux regression",
+      "inputs": "synthetic test suite with PyNaCl and headless Chromium",
+      "outputs": "sanitized test log"
+    },
+    "demo/bounded_server.py": {
+      "purpose": "Private-demo per-process connection admission",
+      "inputs": "synthetic loopback requests and configuration",
+      "outputs": "bounded demo admission or test results"
+    },
+    "tests/test_boundaries.py": {
+      "purpose": "Synthetic mixed traffic, saturation and slow-client admission tests",
+      "inputs": "synthetic loopback requests and configuration",
+      "outputs": "bounded demo admission or test results"
+    },
+    "Docs/Test-Results/unreleased/bounded-full-test.log": {
+      "purpose": "Record bounded demo Linux regression",
+      "inputs": "synthetic socket tests and full Linux suite with PyNaCl and Chromium",
+      "outputs": "sanitized test log"
+    },
+    "Docs/Test-Results/unreleased/host-hooks-full-test.log": {
+      "purpose": "Record host principal and operation hook full Linux regression",
+      "inputs": "synthetic host and socket tests, PyNaCl and Chromium",
+      "outputs": "sanitized test log"
+    },
+    "src/platform.h": {
+      "purpose": "Internal store clock and mutex contract",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "src/platform_posix.c": {
+      "purpose": "Experimental POSIX exclusive mutex adapter",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "src/platform_linux.c": {
+      "purpose": "Linux monotonic store clock",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "src/platform_macos.c": {
+      "purpose": "Experimental macOS uptime clock",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "src/platform_windows.c": {
+      "purpose": "Experimental Windows mutex and interval clock",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "tests/test_platform.c": {
+      "purpose": "Native platform primitive and concurrent store conformance",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "tests/test_store_faults.c": {
+      "purpose": "Synthetic platform failure and clock anomaly tests",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "tests/platform/CMakeLists.txt": {
+      "purpose": "Build platform primitive and portable synthetic canonicalization tests only",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "tests/platform/fake_platform.c": {
+      "purpose": "Synthetic platform fault injection implementation",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "tests/platform/fake_platform.h": {
+      "purpose": "Synthetic platform fault controls",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    ".github/workflows/platform-primitives.yml": {
+      "purpose": "Read-only experimental native platform primitive tests",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "Docs/Plan/Platform-Primitives.md": {
+      "purpose": "Platform clock and mutex ADR and limitations",
+      "inputs": "portable store operations and synthetic test fixtures",
+      "outputs": "internal results, conformance evidence or documentation"
+    },
+    "Docs/Test-Results/unreleased/platform-full-test.log": {
+      "purpose": "Record local store platform abstraction regression",
+      "inputs": "Linux full test suite with synthetic platform faults",
+      "outputs": "sanitized test log"
+    },
+    "Docs/Test-Results/unreleased/entropy-full-test.log": {
+      "purpose": "Record local entropy abstraction regression",
+      "inputs": "synthetic entropy faults and Linux full regression suite",
+      "outputs": "sanitized test log"
+    },
+    "CMakeLists.txt": {
+      "purpose": "Build and install Linux C core and probe",
+      "inputs": "Linux C source and synthetic consumer fixtures",
+      "outputs": "build targets or install conformance"
+    },
+    "cmake/ArchxConfig.cmake.in": {
+      "purpose": "Relocatable CMake consumer package configuration",
+      "inputs": "Linux C source and synthetic consumer fixtures",
+      "outputs": "build targets or install conformance"
+    },
+    "tests/cmake_consumer/CMakeLists.txt": {
+      "purpose": "Test imported shared and static CMake targets",
+      "inputs": "Linux C source and synthetic consumer fixtures",
+      "outputs": "build targets or install conformance"
+    },
+    "tests/cmake_consumer/consumer.c": {
+      "purpose": "Synthetic installed ABI and limiter consumer",
+      "inputs": "Linux C source and synthetic consumer fixtures",
+      "outputs": "build targets or install conformance"
+    },
+    "tests/test_cmake_install.sh": {
+      "purpose": "Verify Linux CMake installation and relocation",
+      "inputs": "Linux C source and synthetic consumer fixtures",
+      "outputs": "build targets or install conformance"
+    },
+    "Docs/Test-Results/unreleased/cmake-install-test.log": {
+      "purpose": "Record local Linux CMake installation and relocation tests",
+      "inputs": "Linux GCC and CMake synthetic installed package",
+      "outputs": "sanitized test log"
+    },
+    "src/smbios.h": {
+      "purpose": "Internal bounded SMBIOS parser contract",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "src/smbios.c": {
+      "purpose": "Bounded synthetic-testable SMBIOS Type 1 parser",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "src/signals_windows.h": {
+      "purpose": "Experimental Windows firmware provider contract",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "src/signals_windows.c": {
+      "purpose": "Experimental Windows RSMB retrieval and error mapping",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "tests/test_smbios.c": {
+      "purpose": "Synthetic SMBIOS fixtures and mutation tests",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "tests/test_windows_firmware.c": {
+      "purpose": "Synthetic provider failures and Windows availability-only smoke",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "tests/fuzz_smbios.c": {
+      "purpose": "Coverage-guided SMBIOS parser target",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "tests/fuzz_smbios.sh": {
+      "purpose": "Fixed-duration synthetic SMBIOS fuzzer smoke",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "Docs/Research/Windows.md": {
+      "purpose": "Windows RSMB research decision and outstanding evidence",
+      "inputs": "synthetic firmware fixtures or bounded OS API",
+      "outputs": "availability status or sanitized test result"
+    },
+    "Docs/Test-Results/unreleased/smbios-full-test.log": {
+      "purpose": "Record Linux SMBIOS fixture and full regression",
+      "inputs": "synthetic fixtures, sanitizers, PyNaCl and headless Chromium",
+      "outputs": "sanitized test log"
+    },
+    "src/uuid_value.h": {
+      "purpose": "Internal UUID validation contract",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "src/uuid_value.c": {
+      "purpose": "Bounded, platform-independent UUID text validation",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "src/macos_cf_uuid.h": {
+      "purpose": "Internal macOS CoreFoundation UUID value boundary",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "src/macos_cf_uuid.c": {
+      "purpose": "Type-checked CoreFoundation synthetic UUID validation, no collection",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "tests/test_uuid_value.c": {
+      "purpose": "Synthetic portable UUID value fixtures",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "tests/test_macos_cf_uuid.c": {
+      "purpose": "Synthetic CoreFoundation type and value fixtures",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "Docs/Research/MacOS.md": {
+      "purpose": "macOS policy and CoreFoundation decision with limitations",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "Docs/Test-Results/unreleased/macos-cf-full-test.log": {
+      "purpose": "Sanitized Linux regression with synthetic UUID tests",
+      "inputs": "synthetic fixtures and policy research",
+      "outputs": "sanitized test result or documentation"
+    },
+    "demo/observation_index.py": {
+      "purpose": "Bounded in-memory token postings, snapshot deduplication and fail-closed history admission",
+      "inputs": "synthetic observation tokens and deterministic fixtures",
+      "outputs": "bounded prototype state or sanitized test result"
+    },
+    "tests/test_observation_index.py": {
+      "purpose": "Deterministic linear-oracle, capacity and race fixtures for observation index",
+      "inputs": "synthetic observation tokens and deterministic fixtures",
+      "outputs": "bounded prototype state or sanitized test result"
+    },
+    "Docs/Test-Results/unreleased/index-full-test.log": {
+      "purpose": "Sanitized full Linux regression for memory observation index",
+      "inputs": "synthetic observation tokens and deterministic fixtures",
+      "outputs": "bounded prototype state or sanitized test result"
+    },
+    "demo/expiry_heap.py": {
+      "purpose": "Indexed min heap with one expiry per live observation",
+      "inputs": "synthetic observation expirations and fixtures",
+      "outputs": "bounded prototype state or sanitized test result"
+    },
+    "Docs/Test-Results/unreleased/expiry-full-test.log": {
+      "purpose": "Sanitized full Linux regression for bounded observation expiration",
+      "inputs": "synthetic observation expirations and fixtures",
+      "outputs": "bounded prototype state or sanitized test result"
+    },
+    "tests/test_crypto_differential.py": {
+      "purpose": "Deterministic synthetic SHA-256 and HMAC differential tests",
+      "inputs": "synthetic messages and compiler diagnostics",
+      "outputs": "sanitized regression or triage report"
+    },
+    "Docs/Research/Analyzer-Triage.md": {
+      "purpose": "Reproduction and limitations of GCC diagnostic triage",
+      "inputs": "synthetic messages and compiler diagnostics",
+      "outputs": "sanitized regression or triage report"
+    },
+    "Docs/Test-Results/unreleased/analyzer-full-test.log": {
+      "purpose": "Sanitized Linux full regression with crypto differential cases",
+      "inputs": "synthetic messages and compiler diagnostics",
+      "outputs": "sanitized regression or triage report"
+    },
+    "tests/test_output_faults.c": {
+      "purpose": "Synthetic JSON serialization boundaries and output allocator fault injection",
+      "inputs": "synthetic output buffers and fake collector",
+      "outputs": "sanitized error and regression results"
+    },
+    "Docs/Test-Results/unreleased/output-full-test.log": {
+      "purpose": "Sanitized Linux regression for JSON output hardening",
+      "inputs": "synthetic output buffers and fake collector",
+      "outputs": "sanitized error and regression results"
+    },
+    "tests/test_coverage.c": {
+      "purpose": "Synthetic ABI-v1 availability-score and fallback compatibility fixtures",
+      "inputs": "synthetic readable signal combinations",
+      "outputs": "compatibility test result"
+    },
+    "Docs/Test-Results/unreleased/coverage-full-test.log": {
+      "purpose": "Sanitized Linux regression for ABI-v1 availability terminology",
+      "inputs": "synthetic readable signal combinations",
+      "outputs": "compatibility test result"
+    },
+    "tests/test_canonical.c": {
+      "purpose": "Synthetic canonical signal representation bounds and invalid-input fixtures",
+      "inputs": "synthetic signal sets and buffer boundaries",
+      "outputs": "sanitized failure and regression results"
+    },
+    "Docs/Test-Results/unreleased/canonical-full-test.log": {
+      "purpose": "Sanitized Linux regression for canonicalization failure propagation",
+      "inputs": "synthetic signal sets and buffer boundaries",
+      "outputs": "sanitized failure and regression results"
+    },
+    "demo/metrics.py": {
+      "purpose": "Opt-in process-local fixed-cardinality request gate metrics",
+      "inputs": "fixed decision categories and synthetic timings",
+      "outputs": "bounded aggregate snapshot or sanitized test results"
+    },
+    "tests/test_metrics.py": {
+      "purpose": "Synthetic metrics privacy, concurrency and integration fixtures",
+      "inputs": "fixed decision categories and synthetic timings",
+      "outputs": "bounded aggregate snapshot or sanitized test results"
+    },
+    "Docs/Test-Results/unreleased/metrics-full-test.log": {
+      "purpose": "Sanitized Linux regression for optional gate metrics",
+      "inputs": "fixed decision categories and synthetic timings",
+      "outputs": "bounded aggregate snapshot or sanitized test results"
+    },
+    "tools/gate_benchmark.py": {
+      "purpose": "Bounded synthetic closed-loop gate latency and capacity-recovery benchmark",
+      "inputs": "bounded synthetic requests and workloads",
+      "outputs": "aggregate host-specific measurement or sanitized test results"
+    },
+    "tests/test_gate_benchmark.py": {
+      "purpose": "Structural synthetic benchmark correctness, privacy and capacity tests",
+      "inputs": "bounded synthetic requests and workloads",
+      "outputs": "aggregate host-specific measurement or sanitized test results"
+    },
+    "Docs/Test-Results/unreleased/gate-benchmark-memory.json": {
+      "purpose": "Sanitized synthetic memory gate benchmark sample",
+      "inputs": "bounded synthetic requests and workloads",
+      "outputs": "aggregate host-specific measurement or sanitized test results"
+    },
+    "Docs/Test-Results/unreleased/gate-benchmark-sqlite.json": {
+      "purpose": "Sanitized synthetic SQLite gate benchmark sample",
+      "inputs": "bounded synthetic requests and workloads",
+      "outputs": "aggregate host-specific measurement or sanitized test results"
+    },
+    "Docs/Test-Results/unreleased/gate-benchmark-full-test.log": {
+      "purpose": "Sanitized Linux regression for gate benchmark",
+      "inputs": "bounded synthetic requests and workloads",
+      "outputs": "aggregate host-specific measurement or sanitized test results"
+    },
+    "Docs/Test-Results/unreleased/sqlite-fault-full-test.log": {
+      "purpose": "Sanitized Linux regression including SQLite setup and writer-lock faults",
+      "inputs": "synthetic requests, injected setup faults and a local writer lock",
+      "outputs": "test results; not production storage durability evidence"
+    },
+    "tests/test_state_clock.py": {
+      "purpose": "Deterministic clock advancement under memory-lock and SQLite-writer contention",
+      "inputs": "synthetic clocks and requests",
+      "outputs": "test results; not clock rollback or recovery evidence"
+    },
+    "Docs/Test-Results/unreleased/state-clock-full-test.log": {
+      "purpose": "Sanitized Linux full regression including state-time contention tests",
+      "inputs": "synthetic clocks and requests",
+      "outputs": "test results; not clock rollback or recovery evidence"
+    },
+    "Docs/Test-Results/unreleased/replay-clock-full-test.log": {
+      "purpose": "Sanitized Linux full regression including replay expiration under lock contention",
+      "inputs": "synthetic clocks, challenges and requests",
+      "outputs": "test results; not clock rollback or restore safety evidence"
+    },
+    "Docs/Test-Results/unreleased/sqlite-startup-full-test.log": {
+      "purpose": "Sanitized Linux full regression for SQLite core schema and metadata startup checks",
+      "inputs": "synthetic database files and controlled initialization faults",
+      "outputs": "test results; not database integrity or rollback detection evidence"
+    },
+    "Docs/Test-Results/unreleased/replay-startup-full-test.log": {
+      "purpose": "Sanitized Linux full regression for SQLite replay schema startup checks",
+      "inputs": "synthetic challenge data and controlled initialization faults",
+      "outputs": "test results; not database integrity or rollback detection evidence"
+    },
+    "tests/test_threat_model.py": {
+      "purpose": "Documentation integrity check for threat inventory test references and known limitations",
+      "inputs": "documented threat entries and synthetic tests",
+      "outputs": "traceability/test results, not formal risk acceptance or security audit"
+    },
+    "Docs/Test-Results/unreleased/threat-model-full-test.log": {
+      "purpose": "Sanitized Linux regression including threat documentation traceability",
+      "inputs": "documented threat entries and synthetic tests",
+      "outputs": "traceability/test results, not formal risk acceptance or security audit"
+    },
+    "src/signals.h": {
+      "purpose": "Internal platform-independent signal representation and canonicalization contract",
+      "inputs": "synthetic or collected signals",
+      "outputs": "signal set and canonicalization declarations"
+    },
+    "src/signals.c": {
+      "purpose": "Canonicalize signal sets without platform collector dependencies",
+      "inputs": "bounded internal signal sets",
+      "outputs": "deterministic canonical output or explicit failure"
+    },
+    "Docs/Test-Results/unreleased/portable-canonical-full-test.log": {
+      "purpose": "Sanitized Linux regression following canonicalization extraction",
+      "inputs": "synthetic fixtures, Linux build and browser tests",
+      "outputs": "local results; not full native platform evidence"
+    },
+    "Docs/Test-Results/unreleased/portable-canonical-cmake.log": {
+      "purpose": "Sanitized Linux CMake canonical fixture and GCC install tests",
+      "inputs": "synthetic fixtures and CMake builds",
+      "outputs": "local results; not native Windows/macOS evidence"
+    },
+    "Docs/Test-Results/unreleased/windows-board-full-test.log": {
+      "purpose": "Sanitized Linux regression for synthetic SMBIOS Type 2 parsing",
+      "inputs": "synthetic board/module records and malformed fixtures",
+      "outputs": "test results, not live firmware or platform support evidence"
+    },
+    "tools/permission_survey/native_windows.c": {
+      "purpose": "Query Windows firmware signal statuses and registry value type without logging identifiers",
+      "inputs": "native Windows APIs",
+      "outputs": "fixed availability categories"
+    },
+    "tools/permission_survey/native_macos.c": {
+      "purpose": "Check IOKit platform property types without extracting contents",
+      "inputs": "native macOS APIs",
+      "outputs": "fixed availability categories"
+    },
+    "tools/permission_survey/validate_native.py": {
+      "purpose": "Allowlist and sanitize native survey output",
+      "inputs": "native survey JSON",
+      "outputs": "validated categories or generic error"
+    },
+    "tools/permission_survey/CMakeLists.txt": {
+      "purpose": "Build standalone native availability survey",
+      "inputs": "platform compiler and APIs",
+      "outputs": "survey executable"
+    },
+    "tools/permission_survey/windows_standard_user.ps1": {
+      "purpose": "Run Windows survey as an ephemeral standard local user on a disposable GitHub runner",
+      "inputs": "native survey executable and hosted runner",
+      "outputs": "validated availability categories and cleanup"
+    },
+    "src/thread_local.h": {
+      "purpose": "Select compiler-appropriate static thread-local storage for internal C state",
+      "inputs": "compiler C11 or MSVC thread-local support",
+      "outputs": "AX_THREAD_LOCAL declaration macro"
+    },
+    "Docs/Plan/Engine-Contract.md": {
+      "purpose": "Define memory and SQLite request-engine behavior and explicit differences",
+      "inputs": "engine implementations and shared synthetic tests",
+      "outputs": "bounded prototype behavior contract and limitations"
+    },
+    "tests/test_coverage_docs.py": {
+      "purpose": "Guard ABI-v1 availability heuristic explanations and current score-free demo UI",
+      "inputs": "public header, README and frontend source",
+      "outputs": "targeted documentation and UI regression results"
+    },
+    "Docs/Guides/Native-Core.md": {
+      "purpose": "Describe the Linux C ABI and in-process limiter",
+      "inputs": "repository implementation and documentation",
+      "outputs": "component guidance or targeted documentation regression"
+    },
+    "Docs/Guides/Policy-Service.md": {
+      "purpose": "Describe the separate Python request-policy engines",
+      "inputs": "repository implementation and documentation",
+      "outputs": "component guidance or targeted documentation regression"
+    },
+    "Docs/Guides/Browser-Protocol.md": {
+      "purpose": "Describe browser-supplied signals and sealed protocol",
+      "inputs": "repository implementation and documentation",
+      "outputs": "component guidance or targeted documentation regression"
+    },
+    "Docs/Guides/Privacy-Security.md": {
+      "purpose": "Describe prototype privacy and security boundaries",
+      "inputs": "repository implementation and documentation",
+      "outputs": "component guidance or targeted documentation regression"
+    },
+    "Docs/Guides/Deployment.md": {
+      "purpose": "Describe deployment status and unreleased boundaries",
+      "inputs": "repository implementation and documentation",
+      "outputs": "component guidance or targeted documentation regression"
+    },
+    "tests/test_guides.py": {
+      "purpose": "Check component guide map, links and key disclaimers",
+      "inputs": "repository implementation and documentation",
+      "outputs": "component guidance or targeted documentation regression"
+    },
+    "Docs/Plan/Crypto-JSON-ADR.md": {
+      "purpose": "Evaluate portable C cryptography and JSON provider candidates and migration gates",
+      "inputs": "current C implementation, synthetic fixtures and upstream sources",
+      "outputs": "interim provider decision and explicit unresolved risks"
+    },
+    "tests/test_json_contract.c": {
+      "purpose": "Exercise current C JSON grammar boundaries on native platforms",
+      "inputs": "synthetic JSON fixtures",
+      "outputs": "accept/reject conformance results"
+    },
+    "tests/test_json_faults.c": {
+      "purpose": "Inject deterministic parser allocation failures and test public error propagation",
+      "inputs": "synthetic JSON documents and fake signal collector",
+      "outputs": "failure cleanup and error propagation regression"
+    },
+    "tools/expiry_benchmark.py": {
+      "purpose": "Measure synthetic bounded expiry backlog cleanup costs",
+      "inputs": "bounded population and waves",
+      "outputs": "sanitized runner-specific JSON measurements"
+    },
+    "tests/test_expiry_benchmark.py": {
+      "purpose": "Test expiry benchmark accounting and recovery",
+      "inputs": "synthetic backlog sizes",
+      "outputs": "bounded batch and stale-match assertions"
+    },
+    "tools/store_collision_benchmark.c": {
+      "purpose": "Synthetic C store collision-chain lookup and reset timing",
+      "inputs": "fixed synthetic colliding token keys",
+      "outputs": "host-specific JSON timing measurements; no real identifiers"
+    },
+    "tools/contention_benchmark.py": {
+      "purpose": "Measure synthetic Python memory and SQLite serialization wait and hold times",
+      "inputs": "bounded concurrent hot-key workload",
+      "outputs": "sanitized percentile and quota-invariant report"
+    },
+    "tests/test_contention_benchmark.py": {
+      "purpose": "Check profiling and concurrent quota invariant",
+      "inputs": "synthetic memory and SQLite traffic",
+      "outputs": "serialization accounting and no-excess-admission assertions"
+    },
+    "tools/index_match_benchmark.py": {
+      "purpose": "Compare synthetic sparse observation matching against historical linear matching",
+      "inputs": "bounded synthetic observations and sample count",
+      "outputs": "sanitized matching-only timing and parity checks"
+    },
+    "tests/test_expiry_cleanup.py": {
+      "purpose": "Model and test bounded window/history expiration and stale-charge prevention",
+      "inputs": "synthetic state, time, concurrent requests",
+      "outputs": "expiry, budget, parity and fail-closed assertions"
+    },
+    "tools/cleanup_backlog_benchmark.py": {
+      "purpose": "Compare synthetic memory and SQLite expired backlog cleanup",
+      "inputs": "bounded synthetic population",
+      "outputs": "sanitized timing and cleanup-count measurements"
+    },
+    "tests/test_core_alloc_faults.c": {
+      "purpose": "Inject core and store allocation faults",
+      "inputs": "synthetic configuration and fail-at-each-allocation",
+      "outputs": "cleanup, error and recovery assertions"
+    },
+    "tests/test_fallback_faults.c": {
+      "purpose": "Inject Linux fallback-file operation failures",
+      "inputs": "synthetic temporary files and deterministic fake entropy",
+      "outputs": "no partial output, failure recovery and partial-file denial"
+    },
+    "examples/python/boundary_wsgi.py": {
+      "purpose": "Prototype process-local admission and draining around WSGI applications",
+      "inputs": "host WSGI app, synthetic or validated limits and monotonic clock",
+      "outputs": "WSGI responses or fail-closed overload; not a production server"
+    },
+    "tests/test_wsgi_boundary.py": {
+      "purpose": "Test prototype WSGI request admission, recovery and drain semantics",
+      "inputs": "synthetic routes and concurrent applications",
+      "outputs": "global rate, permit, clock failure and shutdown assertions"
+    },
+    "tests/test_separate_quotas.py": {
+      "purpose": "Test configurable IP/device limits and persistent-policy compatibility",
+      "inputs": "synthetic requests and temporary SQLite stores",
+      "outputs": "parity, invalid-policy, restart and NAT-simulation assertions"
+    },
+    "tools/nat_quota_simulation.py": {
+      "purpose": "Measure synthetic shared-IP quota collateral examples",
+      "inputs": "synthetic signal values and documentation IP",
+      "outputs": "counts without real identifiers or false-positive claims"
+    },
+    "tools/synthetic_metrics_dashboard.py": {
+      "purpose": "Exercise fixed-cardinality synthetic failure snapshots and illustrative alerts",
+      "inputs": "mocked adapters and synthetic requests only",
+      "outputs": "local aggregates; no HTTP exporter or production SLO"
+    },
+    "tools/sqlite_multiprocess_probe.py": {
+      "purpose": "Short synthetic SQLite mixed-process contention probe",
+      "inputs": "synthetic peer, signals, quota and replay nonce in a temporary store",
+      "outputs": "sanitized aggregate decisions, replay results and worker timings"
+    },
+    "tests/test_sqlite_multiprocess_probe.py": {
+      "purpose": "Check quota and single-use replay invariants under short multiprocess contention",
+      "inputs": "temporary SQLite WAL database and synthetic processes",
+      "outputs": "aggregate assertions; not sustained or production testing"
+    },
+    "tools/synthetic_stability_evaluation.py": {
+      "purpose": "Evaluate a controlled synthetic relation/stability model across eight scenarios",
+      "inputs": "synthetic identifiers, seeded assumptions and prototype policy",
+      "outputs": "aggregate outcomes and model-conditional uncertainty; not empirical accuracy"
+    },
+    "tests/test_stability_evaluation.py": {
+      "purpose": "Test synthetic scenario accounting, reproducibility and selected backend parity",
+      "inputs": "synthetic pairs and temporary SQLite files",
+      "outputs": "scenario and uncertainty assertions"
+    },
+    "tools/sqlite_soak_profile.py": {
+      "purpose": "Profile synthetic mixed-process SQLite contention and injected storage failures",
+      "inputs": "temporary WAL database, synthetic hot keys, replay tokens and controlled workers",
+      "outputs": "aggregate timing, plans, WAL checkpoints and invariant evidence; not production capacity"
+    },
+    "tests/test_sqlite_soak_profile.py": {
+      "purpose": "Smoke-test SQLite mixed-process quota, replay and read-only failure invariants",
+      "inputs": "temporary local SQLite WAL state",
+      "outputs": "invariant assertions without timing thresholds"
+    },
+    "tests/test_linux_signal_validation.c": {
+      "purpose": "Synthetic fixture and I/O failure tests for Linux signal normalization",
+      "inputs": "mocked source bytes, short reads, placeholders and failures",
+      "outputs": "bounded and conservative validation assertions; no host identifiers"
+    },
+    "demo/maintenance.py": {
+      "purpose": "Optional experimental process-local idle cleanup scheduler",
+      "inputs": "memory or SQLite prototype engine and bounded interval",
+      "outputs": "best-effort status and bounded maintenance calls; no backup or WAL erasure"
+    },
+    "tests/test_idle_cleanup.py": {
+      "purpose": "Test synthetic idle cleanup, worker failures and live-state preservation",
+      "inputs": "temporary stores, fake clock and synthetic worker failures",
+      "outputs": "bounded expiration and fault assertions"
+    },
+    "tools/traffic_matrix_benchmark.py": {
+      "purpose": "Benchmark synthetic state and transport decision combinations",
+      "inputs": "temporary memory/SQLite state, loopback HTTP and sealed synthetic payloads",
+      "outputs": "timings, process resources, sampled queue depth and recovery; not production capacity"
+    },
+    "tests/test_traffic_matrix.py": {
+      "purpose": "Validate synthetic traffic benchmark coverage and accounting",
+      "inputs": "synthetic cases and loopback server",
+      "outputs": "decision, queue caveat, expiry recovery and argument assertions"
+    },
+    "tools/progressive_nat_simulation.py": {
+      "purpose": "Model synthetic shared-IP progressive challenge and operator reset outcomes",
+      "inputs": "synthetic identities, a documentation IP and explicitly assumed review",
+      "outputs": "aggregate request counts; no real identity or production safety claim"
+    },
+    "tests/test_progressive_recovery.py": {
+      "purpose": "Test prototype challenge progression and privileged peer-window recovery",
+      "inputs": "synthetic memory/SQLite data and mocked host authorization/audit",
+      "outputs": "authorization, heap, policy, reset and failure assertions"
+    },
+    "demo/retention.py": {
+      "purpose": "Explicit prototype single-host retention plan for expired data, recognized legacy tables, backup names and passive WAL checkpoints",
+      "inputs": "operator-selected store, optional retired legacy and trusted private backup directory",
+      "outputs": "bounded logical cleanup and checkpoint counts; no physical-erasure guarantee"
+    },
+    "tests/test_retention.py": {
+      "purpose": "Test opt-in idle retention and logical versus physical deletion limitations",
+      "inputs": "synthetic temporary SQLite, replay and backup files",
+      "outputs": "bounded expiry, explicit legacy deletion, backup selection and pinned WAL assertions"
+    }
+  }
+}

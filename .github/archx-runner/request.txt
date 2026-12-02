@@ -1,0 +1,21 @@
+Change this file and push this session branch to trigger the Linux test workflow.
+Only test output is recorded, in runs/latest.log.
+
+Request: Linux permissions survey, normal user, isolated user and root.
+Retry survey with isolated-user accessible script and error capture.
+Run Linux explorer, request policy and synthetic attack tests.
+Recheck final policy validation and dashboard wording.
+Preserve per-run survey history for comparison in the dashboard.
+Run persistent SQLite, sanitizer, JSON stress, HTTP, performance and Linux permissions classification tests.
+
+Run raw-v2 signal validation, privacy, client and SQLite compatibility tests.
+
+Run atomic trial example, spoofed victim bucket, privacy minimization and concurrency tests.
+
+Verify identification-only layer, configurable friendly responses and no-account frontend requests.
+
+Run Python request-gate, sealed-v2 replay, trusted proxy and host-integration regression tests with PyNaCl.
+
+Re-run Linux verification using pinned checkout v7.0.1 and Node 24.
+
+Build and run sealed-v2 browser interoperability and Chromium UI tests with a mocked widget.

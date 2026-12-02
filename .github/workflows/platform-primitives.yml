@@ -1,0 +1,268 @@
+# Experimental primitives and synthetic-collector core tests; not native product support.
+name: Experimental platform primitives
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-primitives-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    name: Primitives ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - os: windows-2022
+            arch: X64
+            cmake_arch: '-A x64'
+          - os: macos-15
+            arch: ARM64
+            cmake_arch: ''
+          - os: macos-15-intel
+            arch: X64
+            cmake_arch: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify runner architecture
+        shell: bash
+        run: test "$RUNNER_ARCH" = '${{ matrix.arch }}'
+      - name: Configure primitive conformance only
+        run: cmake -S tests/platform -B build/platform ${{ matrix.cmake_arch }}
+      - name: Build primitive conformance
+        shell: bash
+        run: |
+          set +e
+          cmake --build build/platform --config Release > "$RUNNER_TEMP/platform-build.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/platform-build.log"
+          if [ "$status" -ne 0 ]; then
+            grep -iE '(error|warning) C[0-9]+|error:' "$RUNNER_TEMP/platform-build.log" | head -n 10 | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+          exit "$status"
+      - name: Run synthetic parser and native primitive tests
+        shell: bash
+        env:
+          ARCHX_TEST_PRIVILEGED_OWNERSHIP: ${{ github.event_name == 'push' && runner.os == 'macOS' && '1' || '' }}
+        run: |
+          set +e
+          ctest --test-dir build/platform -C Release --verbose > "$RUNNER_TEMP/platform-test.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/platform-test.log"
+          if [ "$status" -ne 0 ]; then
+            grep -iE 'failed at line|error C[0-9]+|error:' "$RUNNER_TEMP/platform-test.log" | head -n 10 | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+          exit "$status"
+      - name: Install and relocate synthetic-only ABI consumers
+        shell: bash
+        run: sh tests/platform/test_install.sh
+      - name: Build and test opt-in limited native ABI package
+        shell: bash
+        run: sh tests/test_limited_install.sh
+      - name: Build and exercise opt-in research fallback ABI
+        shell: bash
+        run: |
+          set -eu
+          cmake -S . -B build/research-fallback ${{ matrix.cmake_arch }} -DARCHX_LIMITED_NATIVE=ON -DARCHX_RESEARCH_PRIVATE_FALLBACK=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/research-fallback --config Release --parallel 2
+          if [ "$RUNNER_OS" = Windows ]; then
+            python tests/platform/test_private_probe.py "$(cygpath -w "$PWD/build/research-fallback/Release/archx-probe.exe")"
+          else
+            python3 tests/platform/test_private_probe.py "$PWD/build/research-fallback/archx-probe"
+          fi
+      - name: Differential synthetic SHA/HMAC against native Python
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            export ARCHX_CRYPTO_TEST_LIB="$(cygpath -w "$PWD/build/platform/Release/archx_crypto_fixture.dll")"
+            python tests/test_crypto_differential.py
+          else
+            export ARCHX_CRYPTO_TEST_LIB="$PWD/build/platform/libarchx_crypto_fixture.dylib"
+            python3 tests/test_crypto_differential.py
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: github.event_name == 'push'
+        with:
+          node-version: '22'
+      - name: Build and load opt-in native collector and bindings
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -eu
+          cmake -S . -B build/native-collector ${{ matrix.cmake_arch }} -DARCHX_LIMITED_NATIVE=ON -DARCHX_RESEARCH_NATIVE_COLLECTORS=ON -DARCHX_RESEARCH_PRIVATE_FALLBACK=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native-collector --config Release --parallel 2
+          cmake --install build/native-collector --config Release --prefix "$PWD/build/native-install"
+          mv build/native-install build/native-relocated
+          if [ "$RUNNER_OS" = Windows ]; then
+            export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-relocated/bin/archx.dll")"
+            export ARCHX_NATIVE_OS=windows
+            python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-relocated/bin/archx-probe.exe")" windows
+            python tests/platform/test_native_binding.py
+          else
+            export ARCHX_NATIVE_LIB="$PWD/build/native-relocated/lib/libarchx.dylib"
+            export ARCHX_NATIVE_OS=macos
+            python3 tests/platform/test_native_product.py "$PWD/build/native-relocated/bin/archx-probe" macos
+            python3 tests/platform/test_native_binding.py
+          fi
+          npm ci --prefix bindings/node
+          node tests/platform/test_native_binding.cjs
+          mkdir -p build/native-relocated/fixtures
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp build/platform/Release/archx_private_fallback.exe build/native-relocated/fixtures/
+          else
+            cp build/platform/archx_private_fallback build/native-relocated/fixtures/
+          fi
+      - name: Upload opt-in native build and binding sources
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: archx-native-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            build/native-relocated/
+            bindings/python/
+            bindings/node/
+            !bindings/node/node_modules/
+          if-no-files-found: error
+      - name: Test private fallback as a temporary standard user
+        if: github.event_name == 'push' && runner.os == 'Windows' && runner.environment == 'github-hosted'
+        shell: pwsh
+        run: ./tests/platform/windows_standard_fallback.ps1
+      # Pushes only: never execute host survey code from untrusted pull requests.
+      - name: Build native availability survey
+        if: github.event_name == 'push'
+        run: |
+          cmake -S tools/permission_survey -B build/native-survey ${{ matrix.cmake_arch }}
+          cmake --build build/native-survey --config Release
+      - name: Survey Windows runner (sanitized categories only)
+        if: github.event_name == 'push' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $raw = Join-Path $env:RUNNER_TEMP 'native-survey-input.json'
+          try {
+            & build/native-survey/Release/native_permission_survey.exe | Out-File -FilePath $raw -Encoding utf8
+            if ($LASTEXITCODE -ne 0) { throw 'Survey failed' }
+            $result = python tools/permission_survey/validate_native.py windows $raw
+            if ($LASTEXITCODE -ne 0) { throw 'Survey validation failed' }
+            Write-Output "::notice title=Native availability::$result"
+          } finally { Remove-Item $raw -ErrorAction SilentlyContinue }
+      - name: Survey disposable Windows standard user (sanitized categories only)
+        if: github.event_name == 'push' && runner.os == 'Windows' && runner.environment == 'github-hosted'
+        shell: pwsh
+        run: ./tools/permission_survey/windows_standard_user.ps1
+      - name: Survey macOS runner (sanitized categories only)
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          raw="$RUNNER_TEMP/native-survey-input.json"
+          trap 'rm -f "$raw"' EXIT
+          build/native-survey/native_permission_survey > "$raw"
+          result="$(python3 tools/permission_survey/validate_native.py macos "$raw")"
+          echo "::notice title=Native availability::$result"
+
+  downloaded-artifact:
+    name: Downloaded artifact ${{ matrix.os }}
+    if: github.event_name == 'push'
+    needs: conformance
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: X64
+          - os: macos-15
+            arch: ARM64
+          - os: macos-15-intel
+            arch: X64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download uploaded native artifact
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: archx-native-${{ matrix.os }}-${{ matrix.arch }}
+          path: build/native-downloaded
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Load downloaded native CLI and library
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -eu
+          stage_log="$RUNNER_TEMP/archx-downloaded-check.log"
+          trap 'rm -f "$stage_log"' EXIT
+          run_checked() {
+            label="$1"; shift
+            if "$@" > "$stage_log" 2>&1; then
+              echo "Downloaded artifact $label: passed"
+            else
+              echo "::error::Downloaded artifact check failed at $label"
+              case "$label" in
+                fallback*)
+                  stages="$(grep -oE 'fallback-stage=[0-9]+' "$stage_log" | sort -u || true)"
+                  if [ -n "$stages" ]; then echo "::notice::Synthetic fallback categories: $stages"; fi ;;
+              esac
+              return 1
+            fi
+          }
+          run_checked python-layout test -f build/native-downloaded/bindings/python/archx_native/__init__.py
+          run_checked node-layout test -f build/native-downloaded/bindings/node/package.json
+          if [ "$RUNNER_OS" = Windows ]; then
+            export ARCHX_BINDINGS_ROOT="$(cygpath -w "$PWD/build/native-downloaded")"
+            export ARCHX_NATIVE_LIB="$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx.dll")"
+            export ARCHX_NATIVE_OS=windows
+            run_checked fallback python tests/platform/test_private_fallback.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback.exe")" windows
+            run_checked cli python tests/platform/test_native_product.py "$(cygpath -w "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe.exe")" windows
+            run_checked python-binding python tests/platform/test_native_binding.py
+          else
+            run_checked permissions chmod +x build/native-downloaded/build/native-relocated/bin/archx-probe build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback
+            export ARCHX_BINDINGS_ROOT="$PWD/build/native-downloaded"
+            export ARCHX_NATIVE_LIB="$PWD/build/native-downloaded/build/native-relocated/lib/libarchx.dylib"
+            export ARCHX_NATIVE_OS=macos
+            run_checked fallback python3 tests/platform/test_private_fallback.py "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback" posix
+            run_checked cli python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
+            run_checked python-binding python3 tests/platform/test_native_binding.py
+          fi
+          run_checked node-install npm ci --prefix build/native-downloaded/bindings/node
+          run_checked node-binding node tests/platform/test_native_binding.cjs
+          # Earlier ARM runs failed without a safe phase marker. Repeat the
+          # actual checks to investigate; never print captured host output.
+          if [ "$RUNNER_OS" = macOS ] && [ "$RUNNER_ARCH" = ARM64 ]; then
+            for iteration in $(seq 1 250); do
+              run_checked "fallback-repeat-$iteration" python3 tests/platform/test_private_fallback.py "$PWD/build/native-downloaded/build/native-relocated/fixtures/archx_private_fallback" posix
+            done
+            for iteration in 1 2 3 4; do
+              run_checked "cli-repeat-$iteration" python3 tests/platform/test_native_product.py "$PWD/build/native-downloaded/build/native-relocated/bin/archx-probe" macos
+              run_checked "python-repeat-$iteration" python3 tests/platform/test_native_binding.py
+              run_checked "node-repeat-$iteration" node tests/platform/test_native_binding.cjs
+            done
+          fi
+      - name: Exercise sanitized manual check on hosted macOS
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          if status="$(python3 tools/native_manual_check.py --artifact "$PWD/build/native-downloaded" --acknowledge-device-collection 2>&1)"; then
+            printf '%s\n' "$status"
+          else
+            case "$status" in
+              'Native manual check failed at stage: target'|'Native manual check failed at stage: artifact-layout'|'Native manual check failed at stage: executable-permission'|'Native manual check failed at stage: node-runtime'|'Native manual check failed at stage: standard-user'|'Native manual check failed at stage: fallback'|'Native manual check failed at stage: cli'|'Native manual check failed at stage: python-binding'|'Native manual check failed at stage: node-binding') echo "::error::$status" ;;
+              *) echo '::error::Native manual check failed; details withheld.' ;;
+            esac
+            exit 1
+          fi

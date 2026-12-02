@@ -1,0 +1,254 @@
+{
+  "purpose": "Search and reference index for decisions; verify provider details again when changing an integration.",
+  "ipsum": {
+    "summary": "Daily aggregated suspicious IP feed; level N includes IPs appearing in at least N source lists. A listing is not proof of abuse. The repository declares the Unlicense; review upstream terms and freshness.",
+    "urls": [
+      "https://github.com/stamparm/ipsum",
+      "https://api.github.com/repos/stamparm/ipsum/contents/levels/3.txt"
+    ]
+  },
+  "cloudflare_ip_lists": {
+    "summary": "Managed threat lists have account/plan restrictions. Public Cloudflare proxy ranges identify infrastructure, not malicious visitors.",
+    "urls": [
+      "https://developers.cloudflare.com/waf/tools/lists/managed-lists/",
+      "https://developers.cloudflare.com/waf/tools/lists/",
+      "https://www.cloudflare.com/ips/"
+    ]
+  },
+  "turnstile": {
+    "summary": "The frontend uses a public site key; backend Siteverify is mandatory and uses a secret. Tokens expire and are single-use; check expected hostname/action and handle outages.",
+    "urls": [
+      "https://developers.cloudflare.com/turnstile/get-started/",
+      "https://developers.cloudflare.com/turnstile/get-started/server-side-validation/",
+      "https://developers.cloudflare.com/turnstile/troubleshooting/testing/"
+    ]
+  },
+  "sealed_boxes": {
+    "summary": "Libsodium sealed boxes encrypt to a recipient key but do not authenticate the sender or prevent replay; code/key distribution must be independently trusted.",
+    "urls": [
+      "https://doc.libsodium.org/public-key_cryptography/sealed_boxes",
+      "https://pynacl.readthedocs.io/en/latest/public/",
+      "https://www.rfc-editor.org/rfc/rfc9180"
+    ]
+  },
+  "machine_id": {
+    "summary": "Raw machine IDs are confidential; application-specific derivation is preferable to exposure, though identifiers remain forgeable and linkable.",
+    "urls": [
+      "https://www.freedesktop.org/software/systemd/man/latest/machine-id.html",
+      "https://www.freedesktop.org/software/systemd/man/latest/sd_id128_get_machine.html"
+    ]
+  },
+  "device_intelligence": {
+    "summary": "See the existing source-linked research report for attestation, fingerprinting, privacy and false-positive limitations.",
+    "urls": [
+      "https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html",
+      "https://pages.nist.gov/800-63-4/sp800-63b.html"
+    ],
+    "local_report": "reports/device-intelligence-research-2026-11-22.md"
+  },
+  "request_replay": {
+    "summary": "A single-use verifier nonce and bounded validity can help reject repeated proofs, but do not prevent a first-use race or authenticate the sender. This prototype does not implement HTTP message signatures.",
+    "urls": [
+      "https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2",
+      "https://sqlite.org/lang_transaction.html"
+    ]
+  },
+  "trusted_proxy": {
+    "summary": "Only trust security-relevant client IP headers at a deliberately configured, protected proxy boundary; untrusted forwarding values can be spoofed.",
+    "urls": [
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For"
+    ]
+  },
+  "github_checkout": {
+    "summary": "Checkout v7.0.1 uses the Node 24 runtime; checkout v6 and later retain credentials in RUNNER_TEMP and support subsequent host git operations. This workflow runs on GitHub-hosted Linux.",
+    "urls": [
+      "https://github.com/actions/checkout/releases/tag/v7.0.1",
+      "https://github.com/actions/checkout/blob/v7.0.1/README.md"
+    ]
+  },
+  "browser_crypto": {
+    "summary": "libsodium-wrappers 0.8.4 supplies crypto_box_seal after ready; esbuild bundles for browsers. A CSP must allow WebAssembly compilation when needed; sender code and same-page third-party scripts remain trusted.",
+    "urls": [
+      "https://github.com/jedisct1/libsodium.js/blob/master/README.md",
+      "https://github.com/github/tweetsodium",
+      "https://esbuild.github.io/api/#bundle",
+      "https://playwright.dev/docs/browsers"
+    ]
+  },
+  "python_socket_server": {
+    "summary": "Accessed 2026-11-22. ThreadingMixIn starts request threads and daemon_threads controls shutdown behavior; socket timeouts apply to blocking operations while shutdown closes the connection. Neither cancels arbitrary application work or establishes production safety.",
+    "urls": [
+      "https://docs.python.org/3/library/socketserver.html",
+      "https://docs.python.org/3/library/socket.html"
+    ]
+  },
+  "wsgi_trust_context": {
+    "summary": "Accessed 2026-11-22. PEP 3333 describes environ and notes REMOTE_USER may be absent if no authentication occurred. An application must verify the server/middleware trust contract; client-provided headers and signals are not authenticated context.",
+    "urls": [
+      "https://peps.python.org/pep-3333/#environ-variables"
+    ]
+  },
+  "platform_clocks_and_mutex": {
+    "summary": "Accessed 2026-11-22. Proposed Linux CLOCK_MONOTONIC, macOS CLOCK_UPTIME_RAW and Windows QueryUnbiasedInterruptTime intend to exclude sleep; ordinary-user native sleep/resume validation remains outstanding. QPC includes sleep. Windows SRW locks are initialized and not moved while in use.",
+    "urls": [
+      "https://man7.org/linux/man-pages/man2/clock_gettime.2.html",
+      "https://developer.apple.com/forums/thread/130083",
+      "https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttime",
+      "https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps",
+      "https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializesrwlock"
+    ]
+  },
+  "platform_entropy": {
+    "summary": "Accessed 2026-11-22. Linux getrandom with GRND_NONBLOCK fails if entropy is not ready and requires Linux 3.17+ and a compatible libc/seccomp policy; Windows BCryptGenRandom system-preferred and macOS SecRandomCopyBytes are experimental. Never infer measured entropy or production security from a smoke test.",
+    "urls": [
+      "https://man7.org/linux/man-pages/man2/getrandom.2.html",
+      "https://man7.org/linux/man-pages/man4/random.4.html",
+      "https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom",
+      "https://developer.apple.com/forums/thread/694129"
+    ]
+  },
+  "cmake_packaging": {
+    "summary": "Accessed 2026-11-22. Use install/export targets, a generated relocatable package config and explicit dependencies; use relative build/install RPATH where supported. An ABI identifier is not a declared release version.",
+    "urls": [
+      "https://cmake.org/cmake/help/latest/guide/importing-exporting/",
+      "https://cmake.org/cmake/help/latest/prop_tgt/BUILD_RPATH_USE_ORIGIN.html"
+    ]
+  },
+  "windows_smbios": {
+    "summary": "Accessed 2026-11-22. RSMB firmware access uses size query plus bounded read; DMTF defines the header/string-set and 2.6 UUID field byte order. Neither availability nor syntax proves authenticity, uniqueness or permission. Pre-2.6 UUID byte order is uncertain.",
+    "urls": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable",
+      "https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.8.0.pdf",
+      "https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_2.6.1.pdf"
+    ],
+    "local_report": "Docs/Research/Windows.md"
+  },
+  "macos_cf_uuid_and_policy": {
+    "summary": "Accessed 2026-11-22: CoreFoundation type IDs and Create/Copy ownership support a bounded synthetic validation boundary. Apple describes fingerprinting restrictions; technical access or tracking consent is not policy permission. Hardware collection is not implemented.",
+    "urls": [
+      "https://developer.apple.com/app-store/user-privacy-and-data-use/",
+      "https://developer.apple.com/videos/play/wwdc2023/10060/",
+      "https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFDesignConcepts/Articles/Inspecting.html",
+      "https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFMemoryMgmt/Concepts/Ownership.html",
+      "https://developer.apple.com/documentation/iokit/1514293-ioregistryentrycreatecfproperty/"
+    ],
+    "local_report": "Docs/Research/MacOS.md"
+  },
+  "observation_index": {
+    "summary": "Accessed 2026-11-22: Python dictionary insertion ordering is defined, set order is not. Explicit monotonically assigned IDs preserve tie ordering. SQLite explains indexed OR-term rowid union. Worst-case candidate/cleanup cost remains capacity-sized.",
+    "urls": [
+      "https://docs.python.org/3.11/library/stdtypes.html",
+      "https://www.sqlite.org/queryplanner.html"
+    ]
+  },
+  "bounded_expiry_heap": {
+    "summary": "Accessed 2026-11-22: Python heapq documents priority update and tombstone challenges. The experimental indexed heap updates in place with a position map to bound memory to one entry per live observation; bounded cleanup denies on backlog.",
+    "urls": [
+      "https://docs.python.org/3/library/heapq.html"
+    ]
+  },
+  "gcc_analyzer_triage": {
+    "summary": "Accessed 2026-11-22: GCC static analysis can have false positives, false negatives and complexity cutoffs. RFC 6234 describes SHA-256 schedule dependencies; local SHA diagnostic is likely a loop-analysis false positive, original JSON diagnostic not reproduced.",
+    "urls": [
+      "https://gcc.gnu.org/onlinedocs/gcc-13.4.0/gcc.pdf",
+      "https://www.rfc-editor.org/rfc/rfc6234.html"
+    ],
+    "local_report": "Docs/Research/Analyzer-Triage.md"
+  },
+  "bounded_json_output": {
+    "summary": "Accessed 2026-11-22: snprintf returns a negative value on error and the would-have-written byte count on success, excluding the terminator; compare against buffer capacity to detect truncation.",
+    "urls": [
+      "https://pubs.opengroup.org/onlinepubs/9699919799/functions/snprintf.html"
+    ]
+  },
+  "operational_metrics": {
+    "summary": "Accessed 2026-11-22. Prometheus warns that unbounded dimensions create a time series for each label combination; user or device identifiers must not become metric labels. The experimental fixed-schema snapshot is not a Prometheus exporter.",
+    "urls": [
+      "https://prometheus.io/docs/practices/naming/",
+      "https://prometheus.io/docs/practices/instrumentation/"
+    ]
+  },
+  "synthetic_benchmark": {
+    "summary": "Accessed 2026-11-22. Python process_time measures process CPU, perf_counter measures elapsed time, and Linux getrusage ru_maxrss is process-lifetime peak KiB. Futures do not cancel already-running work; bounded submissions do not prove bounded service queues.",
+    "urls": [
+      "https://docs.python.org/3.11/library/time.html",
+      "https://man7.org/linux/man-pages/man2/getrusage.2.html",
+      "https://docs.python.org/3.13/library/concurrent.futures.html"
+    ]
+  },
+  "sqlite_busy_timeout": {
+    "summary": "Accessed 2026-11-22. SQLite busy timeout installs a per-connection handler that accumulates at least the configured sleep interval before SQLITE_BUSY; it is not a complete operation or request deadline.",
+    "urls": [
+      "https://www.sqlite.org/c3ref/busy_timeout.html",
+      "https://www.sqlite.org/lang_transaction.html"
+    ]
+  },
+  "state_time_serialization": {
+    "summary": "Accessed 2026-11-22. SQLite BEGIN IMMEDIATE starts a write transaction and can wait or fail when another writer is active. Python time.time is wall-clock epoch time; clock adjustment and persistent-state rollback require separate analysis and testing.",
+    "urls": [
+      "https://www.sqlite.org/lang_transaction.html",
+      "https://docs.python.org/3/library/time.html#time.time"
+    ]
+  },
+  "sqlite_existing_schema": {
+    "summary": "Accessed 2026-11-22. SQLite sqlite_master/sqlite_schema records objects and normalized CREATE statements; CREATE IF NOT EXISTS does not validate an existing object. Linux O_CREAT|O_EXCL distinguishes a successful file creation from an already-existing pathname but cannot prove a previously deleted file never existed, nor protect a separately reopened path from replacement.",
+    "urls": [
+      "https://www.sqlite.org/schematab.html",
+      "https://www.sqlite.org/lang_createtable.html",
+      "https://man7.org/linux/man-pages/man2/open.2.html"
+    ]
+  },
+  "threat_model_traceability": {
+    "summary": "Accessed 2026-11-22. OWASP describes threat modeling as a repeatable system, threat, response and validation process maintained with system changes; bot defenses should consider endpoint risks, layered controls and privacy. Links to tests are traceability evidence, not proof of comprehensive mitigation.",
+    "urls": [
+      "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
+      "https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html"
+    ]
+  },
+  "smbios_type2_baseboard": {
+    "summary": "Accessed 2026-11-22. DMTF SMBIOS 2.6.1 section 7.3 describes Type 2 baseboard/module records of at least eight bytes and serial string number at offset 07h. Multiple board/module records can exist; treating multiple as ambiguous is a conservative project decision, not a guarantee that a single record is a motherboard. Hardware availability and identity/privacy permission require independent evaluation.",
+    "urls": [
+      "https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_2.6.1.pdf",
+      "https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.8.0.pdf",
+      "https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable"
+    ]
+  },
+  "native_permission_survey": {
+    "summary": "Windows firmware collection and MachineGuid type query and macOS IOKit property-type checks report availability only; API accessibility is not identity stability, consent or platform-policy authorization. Hosted runners do not establish physical or sandboxed behavior.",
+    "urls": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw",
+      "https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryvalueexw",
+      "https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable",
+      "https://developer.apple.com/documentation/iokit/1514293-ioregistryentrycreatecfproperty/",
+      "https://developer.apple.com/documentation/iokit/1514535-ioservicegetmatchingservice",
+      "https://developer.apple.com/app-store/user-privacy-and-data-use/"
+    ]
+  },
+  "windows_standard_user_survey": {
+    "summary": "A disposable local standard account with an unprivileged process can test runner-specific access. Token elevation and enabled Administrators SID are checked separately; account creation and process execution do not establish general Windows 11 or production behavior.",
+    "urls": [
+      "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.localaccounts/new-localuser?view=powershell-5.1",
+      "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.password?view=net-9.0",
+      "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-checktokenmembership"
+    ]
+  },
+  "c_thread_local": {
+    "summary": "C11 thread storage duration is per-thread; MSVC supports __declspec(thread) for static storage. Delay-loaded Windows DLL behavior requires separate native artifact testing.",
+    "urls": [
+      "https://en.cppreference.com/w/c/language/thread_storage_duration.html",
+      "https://learn.microsoft.com/en-us/cpp/c-language/thread-local-storage?view=msvc-170"
+    ]
+  },
+  "c_crypto_json_providers": {
+    "summary": "Interim evaluation only: existing unaudited C crypto and JSON remain; libsodium streaming SHA/HMAC and OpenSSL EVP are candidates, yyjson requires a strict bounded compatibility wrapper. Algorithm or grammar changes require explicit migration.",
+    "urls": [
+      "https://doc.libsodium.org/advanced/hmac-sha2",
+      "https://doc.libsodium.org/advanced/sha-2_hash_function",
+      "https://github.com/jedisct1/libsodium/blob/1.0.22-RELEASE/LICENSE",
+      "https://github.com/openssl/openssl/blob/master/LICENSE.txt",
+      "https://docs.openssl.org/3.5/man3/EVP_MAC/",
+      "https://github.com/ibireme/yyjson/blob/0.13.0/LICENSE",
+      "https://ibireme.github.io/yyjson/doc/doxygen/html/building-and-testing.html"
+    ]
+  }
+}

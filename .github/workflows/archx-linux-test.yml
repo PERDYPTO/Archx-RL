@@ -1,0 +1,84 @@
+# Run Linux regression tests and record a sanitized permission survey.
+name: Archx Linux tests and permissions survey
+
+on:
+  push:
+    branches: [arena/328e63a8-archx-rl]
+    paths: ['.github/archx-runner/request.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archx-linux-repository-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/arena/328e63a8-archx-rl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Install optional security test dependency
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/archx-test-venv"
+          "$RUNNER_TEMP/archx-test-venv/bin/pip" install -r demo/requirements-secure.txt
+          echo "$RUNNER_TEMP/archx-test-venv/bin" >> "$GITHUB_PATH"
+      - name: Build browser client and prepare Chromium
+        shell: bash
+        run: |
+          npm ci --prefix demo/browser
+          npm run build --prefix demo/browser
+          if command -v google-chrome >/dev/null 2>&1; then
+            echo "ARCHX_TEST_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            (cd demo/browser && npx playwright install --with-deps chromium)
+          fi
+          echo 'ARCHX_REQUIRE_BROWSER=1' >> "$GITHUB_ENV"
+      - name: Run tests and capture output
+        id: tests
+        shell: bash
+        run: |
+          mkdir -p .github/archx-runner/runs
+          log=.github/archx-runner/runs/latest.log
+          { printf 'Commit: %s\nRun: %s\nRunner: %s\n\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$RUNNER_OS"; ./test.sh; } > "$log" 2>&1 && status=0 || status=$?
+          printf '\nExit status: %s\n' "$status" >> "$log"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Survey normal, isolated user and root access
+        id: survey
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec >> .github/archx-runner/runs/latest.log 2>&1
+          trap 'printf "Survey failed at line %s (exit %s)\n" "$LINENO" "$?"' ERR
+          sudo useradd --no-create-home --shell /usr/sbin/nologin archxsurvey
+          python3 tools/permission_survey/survey.py runner-user > "$RUNNER_TEMP/runner.json"
+          install -m 755 tools/permission_survey/survey.py /tmp/archx-survey.py
+          sudo -u archxsurvey python3 /tmp/archx-survey.py isolated-user > "$RUNNER_TEMP/isolated.json"
+          rm /tmp/archx-survey.py
+          sudo python3 tools/permission_survey/survey.py root > "$RUNNER_TEMP/root.json"
+          python3 tools/permission_survey/combine.py "$RUNNER_TEMP/runner.json" "$RUNNER_TEMP/isolated.json" "$RUNNER_TEMP/root.json" > .github/archx-runner/runs/linux-permissions.json
+      - name: Save sanitized output to the same branch
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp .github/archx-runner/runs/latest.log ".github/archx-runner/runs/log-$GITHUB_RUN_ID.log"
+          git add .github/archx-runner/runs/latest.log ".github/archx-runner/runs/log-$GITHUB_RUN_ID.log"
+          if test '${{ steps.survey.outcome }}' = success && test -f .github/archx-runner/runs/linux-permissions.json; then
+            cp .github/archx-runner/runs/linux-permissions.json ".github/archx-runner/runs/survey-$GITHUB_RUN_ID.json"
+            git add .github/archx-runner/runs/linux-permissions.json ".github/archx-runner/runs/survey-$GITHUB_RUN_ID.json"
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record Linux test and permissions survey'
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+      - name: Report test failure
+        if: steps.tests.outputs.status != '0' || steps.survey.outcome == 'failure'
+        run: exit 1
